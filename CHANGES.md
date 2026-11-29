@@ -993,3 +993,29 @@ ledger-api/src/main/java/com/ledger/api/controller/admin/batch/BatchController.j
 - 再调整（同日）：图片网格改为在卡片内滚动、分页固定贴在卡片底部，不再随数据多少上下浮动；≤768px 保持整页滚动。
 - 后续调整（同日）：成衣厂下拉改成可输入搜索（`filterable`）；款式编号改成输入即查（300ms 防抖），去掉「查询」按钮只留「重置」；图片加载失败时提示改成「暂无图片」。
 - 部署镜像 2.23（compose 同步），前端 dist 重建由 nginx 直接生效。
+
+## 41. 后台增加登录身份权限校验（Sa-Token + Redis）（2026-11-29）
+
+- 需求：后台页面（/admin/**）增加登录校验，未登录访问一律跳登录页；前台（/emp/**、压花图片）保持不拦；用 Sa-Token 优雅实现；先出方案确认，再逐项实施（方案见 `docs/AUTH-PLAN.md`）。
+- 数据库（`deploy/migrate-0.0.8-auth.sql`）：
+  - 新增 `sys_user` 表（id、username 唯一、password、nickname、role、email、phone、flag 0 正常/1 停用、备注 + 审计字段，与既有 ParentEntity 风格一致）。
+  - 种子账号 `admin / admin123`（BCrypt 密文，昵称「管理员」，role=admin），与生产数据同表异主题，零侵入。
+- 后端（ledger-api）：
+  - pom 引入 `sa-token-spring-boot-starter`、`sa-token-redis-template`（均为 1.46.0）、`spring-boot-starter-data-redis`、`commons-pool2`（Redis 持久化登录态，重启不丢会话）。
+  - 新增 `SysUser` 实体 / `SysUserMapper` / `ISysUserService` + `SysUserServiceImpl`，按项目既有风格（extends ParentEntity、BaseMapper、IService、@Service @Slf4j @RequiredArgsConstructor(onConstructor_ = @Autowired)）。
+  - 新增 `AdminAuthController`：`POST /admin/auth/login`（username+password，校验存在/停用/密码 BCrypt，失败返回统一 Result，成功 `StpUtil.login(id)` 并返回 tokenName/tokenValue/user 摘要）、`GET /admin/auth/me`（当前登录用户，供刷新恢复）、`POST /admin/auth/logout`。
+  - 新增 `SaTokenConfig`：`SaInterceptor(handler -> SaRouter.match("/admin/**").check(r -> StpUtil.checkLogin()))`，排除 `POST /admin/auth/login`；token 风格 uuid、7 天有效期、不走 Cookie（`is-read-cookie: false`）。
+  - `GlobalExceptionHandler` 补两个处理器：`NotLoginException` → 统一 Result(401,「未登录或登录已过期」)、`NotRoleException` → Result(403,「权限不足」)，与前端 401 判断对得上。
+  - 与既有 `IdempotencyConfig`（WebMvcConfigurer）并存，无冲突（实测带 token 调 /admin/emp 正常）。
+- 前端（ledger-view）：
+  - `base/request.js`：请求拦截器自动注入 `lemon-token` header；响应拦截器遇 `body.status === 401` 清缓存并跳 `/admin/login?redirect=...`（登录页不重复跳）。
+  - `router/router.js`：新增 `/admin/login`；`/admin` 加 `meta.requiresAuth`；`router.beforeEach` 未登录访问后台区 → 登录页（带 redirect），已登录访问登录页 → `/admin/dashboard`。
+  - 新增 `view/Admin/Login.vue`：蓝底白卡登录页（品牌区 + 标语「给成衣厂的账，一本就够。」+ 账号密码表单 + 回车提交 + 失败 ElMessage）。
+  - `view/Admin/Admin.vue`：顶栏右侧加用户下拉（昵称/账号 + 退出登录）；`onMounted` 从 localStorage 或 `/admin/auth/me` 恢复用户信息；退出确认后 logout、清缓存、跳登录页。
+- 配置：
+  - `ledger-api/src/main/resources/application.yml` 加 `sa-token` 配置（token-name: lemon-token、timeout: 604800、is-read-cookie: false、token-style: uuid）与 `spring.redis`（host/port/database:1/lettuce pool）。
+  - docker-compose 增加 `redis` 服务（redis:7-alpine，AOF 持久化 `--appendonly yes --appendfsync everysec`，挂载 `./redis-data:/data`）；lemonledger 服务加 `SPRING_REDIS_HOST=redis`、`SPRING_REDIS_PORT=6379`，depends_on redis（healthy）。⚠️ sa-token 1.46.0 的 Redis 集成依赖 Redis 6.0+ 的 SET KEEPTTL，务必用 redis:7。
+- 验证：未登录访问后台接口 401；错误密码「账号或密码不正确」；admin/admin123 登录成功返 token；带 token 访问 200；伪造 token 401；logout 后 token 失效；停用账号（flag=1）提示「账号已停用，请联系管理员」；前台 `/emp/list` 无 token 正常；重启后端容器后旧 token 仍有效（Redis 会话在 db1）；浏览器实测 `/admin/dashboard` 被守卫重定向到登录页，登录页视觉正常。
+- 部署镜像 2.25（compose 同步）；先备份后迁移（`ledger-20261129-194619.sql.gz`），前端 dist 重建由 nginx 直接生效。
+- 再调整（同日）：新增「个人中心」页——后端 `POST /admin/auth/changePassword`（校验旧密码、新旧不得相同、新密码 6~32 位，改完登出当前会话要求重登）；前端 `view/Admin/Profile.vue`（账号信息卡 + 改密表单，成功提示后回登录页），路由 `/admin/profile`，顶栏用户下拉加「个人中心」入口。部署镜像 2.26。`.gitignore` 补 `redis-data/` 与 `ledger-view/.tooling/`（本地 AOF 数据与 esbuild 临时目录不进仓库）。
+- 验证：错误旧密码 / 新旧相同 / 短密码均被拒（消息明确）；正确改密后旧 token 立即失效、新密码可登录；改回初始密码恢复现场；浏览器实测个人中心页布局正常、表单完整。

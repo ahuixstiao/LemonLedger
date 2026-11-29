@@ -50,6 +50,9 @@
         <jsqlparser.version>4.9</jsqlparser.version>
         <!-- druid数据库连接池 版本 -->
         <druid.version>1.2.25</druid.version>
+        <!-- sa-token 权限认证框架 版本 -->
+        <saToken.version>1.46.0</saToken.version>
+
         <!-- fastjson2 版本 -->
         <fastjson2.version>2.0.57</fastjson2.version>
         <!-- hutool 版本 -->
@@ -98,6 +101,19 @@
                 <groupId>cn.hutool</groupId>
                 <artifactId>hutool-all</artifactId>
                 <version>${hutool.version}</version>
+            </dependency>
+
+            <!-- Sa-Token 权限认证（登录 + 鉴权），文档 https://sa-token.com -->
+            <dependency>
+                <groupId>cn.dev33</groupId>
+                <artifactId>sa-token-spring-boot-starter</artifactId>
+                <version>${saToken.version}</version>
+            </dependency>
+            <!-- Sa-Token 整合 RedisTemplate：登录会话持久化到 Redis，重启不丢 -->
+            <dependency>
+                <groupId>cn.dev33</groupId>
+                <artifactId>sa-token-redis-template</artifactId>
+                <version>${saToken.version}</version>
             </dependency>
 
             <!-- fastjson2 -->

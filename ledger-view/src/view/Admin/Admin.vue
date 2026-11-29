@@ -42,6 +42,23 @@
         </div>
         <div class="admin-topbar__meta">
           <span class="admin-date">{{ todayText }}</span>
+          <el-dropdown v-if="userInfo" trigger="click" @command="handleUserCommand">
+            <span class="admin-user">
+              <el-icon class="admin-user__icon"><UserFilled /></el-icon>
+              <span class="admin-user__name">{{ userInfo.nickname || userInfo.username }}</span>
+              <el-icon class="admin-user__arrow"><ArrowDown /></el-icon>
+            </span>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="profile">
+                  <el-icon><User /></el-icon>个人中心
+                </el-dropdown-item>
+                <el-dropdown-item command="logout">
+                  <el-icon><SwitchButton /></el-icon>退出登录
+                </el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
         </div>
       </header>
 
@@ -53,9 +70,12 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessageBox } from 'element-plus'
+import { request } from '../../base/request.js'
 import {
+  ArrowDown,
   ArrowRight,
   Back,
   Collection,
@@ -67,13 +87,19 @@ import {
   OfficeBuilding,
   Operation,
   PriceTag,
+  SwitchButton,
   Tickets,
   TrendCharts,
   Trophy,
-  User
+  User,
+  UserFilled
 } from '@element-plus/icons-vue'
 
 const route = useRoute()
+const router = useRouter()
+
+/** 当前登录人：先读本地缓存，没有就向后端 /admin/auth/me 要。 */
+const userInfo = ref(null)
 
 /**
  * 菜单按业务分组：先看账单和毛利，再维护基础档案，最后是单价。
@@ -132,6 +158,61 @@ const todayText = computed(() =>
     weekday: 'long'
   }).format(new Date())
 )
+
+/**
+ * 恢复登录人信息：localStorage 有缓存就用，没有（换浏览器/清了缓存但 token 还在）就向后端要。
+ */
+onMounted(async () => {
+  const cached = localStorage.getItem('lemon-user')
+  if (cached) {
+    try {
+      userInfo.value = JSON.parse(cached)
+    } catch {
+      userInfo.value = null
+    }
+  }
+  if (!userInfo.value) {
+    try {
+      const res = await request({ url: '/admin/auth/me' })
+      if (res.data.status === 200) {
+        userInfo.value = res.data.data
+        localStorage.setItem('lemon-user', JSON.stringify(res.data.data))
+      }
+    } catch {
+      // 401 由请求拦截器统一跳登录页，这里不重复处理
+    }
+  }
+})
+
+/**
+ * 退出登录：确认后调后端注销，再清本地登录态回登录页。
+ */
+async function handleUserCommand(command) {
+  if (command === 'profile') {
+    router.push('/admin/profile')
+    return
+  }
+  if (command !== 'logout') {
+    return
+  }
+  try {
+    await ElMessageBox.confirm('确定退出登录吗？', '提示', {
+      type: 'warning',
+      confirmButtonText: '退出',
+      cancelButtonText: '取消'
+    })
+  } catch {
+    return
+  }
+  try {
+    await request({ url: '/admin/auth/logout', method: 'post' })
+  } catch {
+    // 登录态已经失效也要继续本地清理
+  }
+  localStorage.removeItem('lemon-token')
+  localStorage.removeItem('lemon-user')
+  router.replace('/admin/login')
+}
 </script>
 
 <style scoped>
@@ -299,6 +380,37 @@ const todayText = computed(() =>
 
 .admin-date {
   font-size: 12.5px;
+  color: #8a97ad;
+}
+
+.admin-user {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 14px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--text-primary);
+  cursor: pointer;
+  outline: none;
+}
+
+.admin-user:hover {
+  background: #eef4ff;
+}
+
+.admin-user__icon {
+  font-size: 15px;
+  color: var(--brand-1);
+}
+
+.admin-user__name {
+  font-weight: 600;
+}
+
+.admin-user__arrow {
+  font-size: 12px;
   color: #8a97ad;
 }
 

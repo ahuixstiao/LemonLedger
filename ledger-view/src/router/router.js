@@ -5,9 +5,19 @@ const routes = [
   { path: '/workOrder', component: () => import('../view/Home/JobWorkOrder.vue') },
   { path: '/samples', component: () => import('../view/Home/StyleSamples.vue') },
   {
+    path: '/admin/login',
+    component: () => import('../view/Admin/Login.vue'),
+    meta: {
+      title: '登录'
+    }
+  },
+  {
     path: '/admin',
     component: () => import('../view/Admin/Admin.vue'),
     redirect: '/admin/dashboard',
+    meta: {
+      requiresAuth: true
+    },
     children: [
       {
         path: 'dashboard',
@@ -120,6 +130,14 @@ const routes = [
           title: '工作方式',
           desc: '工作方式用于区分压花、刮胶等计件口径，和员工计件单价绑定。'
         }
+      },
+      {
+        path: 'profile',
+        component: () => import('../view/Admin/Profile.vue'),
+        meta: {
+          title: '个人中心',
+          desc: '查看账号信息，修改登录密码。'
+        }
       }
     ]
   }
@@ -128,6 +146,26 @@ const routes = [
 const router = createRouter({
   history: createWebHistory(),
   routes
+})
+
+/**
+ * 登录守卫：后台区没 token 就跳登录页（带上想去的页面，登录后原路返回）；
+ * 已登录的人访问登录页就送去看板。
+ * token 的存储键与 request.js 的 TOKEN_KEY 一致。
+ */
+router.beforeEach((to, from, next) => {
+  const token = localStorage.getItem('lemon-token')
+  if (to.matched.some(record => record.meta.requiresAuth)) {
+    if (!token) {
+      next({ path: '/admin/login', query: { redirect: to.fullPath } })
+    } else {
+      next()
+    }
+  } else if (to.path === '/admin/login' && token) {
+    next('/admin/dashboard')
+  } else {
+    next()
+  }
 })
 
 export default router

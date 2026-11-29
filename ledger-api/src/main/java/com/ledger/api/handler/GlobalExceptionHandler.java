@@ -1,5 +1,6 @@
 package com.ledger.api.handler;
 
+import cn.dev33.satoken.exception.NotLoginException;
 import com.ledger.api.idempotent.IdempotencyGuard;
 import com.ledger.common.exception.BizException;
 import com.ledger.common.result.Result;
@@ -59,6 +60,15 @@ public class GlobalExceptionHandler {
         if (key instanceof String) {
             idempotencyGuard.release((String) key);
         }
+    }
+
+    /**
+     * Sa-Token 鉴权失败：未登录 / token 过期 / token 无效。
+     * 返回 401 业务码，前端据此清本地登录态并跳登录页。
+     */
+    @ExceptionHandler(NotLoginException.class)
+    public Result<Object> handleNotLogin(NotLoginException exception) {
+        return Result.unauthorized("未登录或登录已过期");
     }
 
     /**

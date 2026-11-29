@@ -1,5 +1,7 @@
 # LemonLedger 升级操作清单（照着做就行）
 
+> **状态（2026-11-29）：0.0.8 鉴权迁移也已在真实库上执行完毕**（`deploy/migrate-0.0.8-auth.sql`：新建 `sys_user` 表 + 种子账号 admin/admin123），备份在 `deploy/backup/ledger-20261129-194619.sql.gz`；Redis 服务（redis:7-alpine，AOF 持久化，数据挂载 `./redis-data`）已随 docker-compose 上线，后端镜像 2.25。完整改动见 `CHANGES.md` 第 41 节、方案见 `docs/AUTH-PLAN.md`。
+> 换机器/重建环境时：先按下面老步骤恢复数据，再跑 0.0.8 迁移、`docker compose up -d redis`，把 compose 里 lemonledger 的 `SPRING_REDIS_*` 环境变量补上（新机器直接按当前 compose 起就行）。
 > **状态（2026-11-07）：这份清单里的 0.0.2 / 0.0.3 / 0.0.4 已经在真实库上执行完了**，备份在 `deploy/backup/ledger-2026-11-07-before-migrations.sql`，过程记录见 `CHANGES.md` 第 10 节。
 > 现在这份清单的用途变成两件：① 换机器/重建环境时照着走；② 出问题时对照着查。
 > 已经执行过的库不要重复跑迁移（第 3 步会报「表不存在」，那是正常的）。

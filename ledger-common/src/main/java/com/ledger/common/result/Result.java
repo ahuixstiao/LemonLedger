@@ -16,6 +16,7 @@ public class Result<T> {
     private static final String SUCCESS_MESSAGE = "成功";
     private static final Integer FAILURE_STATUS_CODE = 500;
     private static final String FAILURE_MESSAGE = "错误, 请联系管理员";
+    private static final Integer UNAUTHORIZED_STATUS_CODE = 401;
 
     private Integer status;   // 状态码
     private String message; // 信息
@@ -74,6 +75,17 @@ public class Result<T> {
     // 失败 有返回信息
     public static <T> Result<T> fail(String message) {
         return new Result<>(FAILURE_STATUS_CODE, message);
+    }
+
+    /**
+     * 未登录 / 登录失效（Sa-Token 鉴权专用状态码）。
+     * 前端拿到 401 后清理本地登录态并跳登录页。
+     *
+     * @param message 返回信息
+     * @return result
+     */
+    public static <T> Result<T> unauthorized(String message) {
+        return new Result<>(UNAUTHORIZED_STATUS_CODE, message);
     }
 
 
