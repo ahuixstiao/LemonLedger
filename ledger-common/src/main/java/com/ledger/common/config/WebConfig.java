@@ -7,7 +7,7 @@ import org.springframework.web.servlet.resource.PathResourceResolver;
 
 /**
  * @Author: ahui
- * @Description: TODO
+ * @Description: TODO 静态文件地址映射
  * @DateTime: 2025/10/20 - 13:46
  **/
 @Configuration
