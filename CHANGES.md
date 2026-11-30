@@ -17,26 +17,24 @@
 - 部署镜像 2.29（compose 同步）。
 
 
-## 44. 筛选改成输入即查，去掉「查询」按钮（2026-11-30）
+## 45. 后台筛选下拉支持输入搜索，筛选规范固化（2026-11-30）
 
 ### 需求
-- 后台成衣厂款式页的款式编号搜索框改成输入就查，不再需要点「查询」；
-- 所有页面的筛选都这样改。
+- 后台所有页面筛选条件的下拉都支持输入搜索（数据一多不用翻半天），只保留「正常/已删除」这类状态下拉不可输入；
+- 作为以后新建页面的固定规范：下拉可输入（状态类除外）、搜索框输入即触发、去掉查询按钮只留重置。
 
 ### 改法
-- 新增 `src/base/autoQuery.js` 的 `useFilterAutoQuery(getValues, run, wait = 300)`：watch 住参与筛选的字段，变化后压 300ms 再查一次，页面卸载时清计时器。
-- 后台 7 个带筛选的页面（数据看板、员工产能、成衣厂账单、成衣厂款式、毛利统计、账单对账、账单结算）：
-  - 删掉「查询」按钮，只留「重置」；
-  - 去掉筛选字段上的 `@change` / `@input` / `@clear` / `@keyup.enter` 立即触发，统一交给 `useFilterAutoQuery`；
-  - 调用语句放在 `<script setup>` 末尾（放在处理函数定义之前会踩 const 的暂时性死区，整页白屏）。
-- 前台 `CommonFilterBar` 去掉「查询」按钮与 `queryText` 入参，保留 300ms 防抖自动查询；工单总览、认领工单、压花图片三页随之生效。
-- `docs/UI-PAGE-TEMPLATE.md`：骨架去掉查询按钮与回车触发，补 `useFilterAutoQuery` 约定、下拉必须 `filterable`、自检清单增加「筛选区没有查询按钮」。
+- 后台 12 个带筛选下拉的页面，筛选区 `el-select` 统一加 `filterable`：成衣厂、工作类型、工作方式、员工、款式等共 16 个；`data.flag`（正常/已删除）与结算页 `data.status`（未结清/部分结清/已结清）保持不可输入。
+- 顺手把员工档案、成衣厂列表、工作类型、工作方式、成衣厂计件单价、员工计件单价 6 个页面里还残留的 `@input`/`@change` 立即触发改成 `useFilterAutoQuery`（300ms 防抖），跟上一节的规范对齐。
+- `docs/UI-PAGE-TEMPLATE.md`：骨架示例的下拉补 `filterable`，约定改为「筛查下拉一律 filterable，只有状态类不加」，自检清单加一条。
 
 ### 验证
-- 款式页：输入 `11` → 自动发 `GET /api/admin/factoryStyle?styleNumber=11&currentPage=1&pageSize=10&flag=0`，共 717 条 → 33 条，筛选区只剩「重置」。
-- 账单页：输入床号 `204` → 自动发 `GET /api/admin/factoryBill?number=204&flag=0&startDate=2026-11-01&endDate=2026-11-30&currentPage=1&pageSize=10`。
-- 前台三页筛选区无按钮（只剩重置），改条件后自动刷新。
-- 验证用的临时账号 `__qa_auto` 已删除，`sys_user` 只剩 admin。
+- 成衣厂计件单价页：筛选区三个下拉 → 成衣厂/工作类型 `filterable=true`、状态 `false`；输入款式编号 `9` 自动发 `GET /api/admin/factoryPieceRate?styleNumber=9&currentPage=1&pageSize=10&flag=0`，共 179 条 → 179 条（过滤生效），筛选区只剩「重置」。
+- 账单结算页：成衣厂 `filterable=true`、状态 `false`。
+- 验证用临时账号 `__qa_auto` 已删除。
+
+### 踩坑
+- 给页面插 `useFilterAutoQuery` 时只替换了模板片段里的锚点，import 语句加到了模板区里（等于没加），页面运行时报 `useFilterAutoQuery is not defined` 整页空白；改为在整文件里按 `import AdminPageHeader` 行插入才修好。
 
 ### 部署
 - 纯前端改动：`npm run build` 后由 nginx 直接生效，未重建镜像（当前镜像仍为 2.29）。

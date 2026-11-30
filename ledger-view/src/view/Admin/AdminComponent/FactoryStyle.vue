@@ -17,7 +17,7 @@
 
     <div class="filter-card">
       <div class="filter-bar">
-        <el-select v-model="data.factoryId" class="filter-wide" placeholder="全部成衣厂" clearable>
+        <el-select filterable v-model="data.factoryId" class="filter-wide" placeholder="全部成衣厂" clearable>
           <el-option v-for="item in data.factoryList" :key="item.id" :label="item.factoryName" :value="item.id" />
         </el-select>
         <el-input v-model="data.styleNumber" placeholder="搜索款式编号" clearable>

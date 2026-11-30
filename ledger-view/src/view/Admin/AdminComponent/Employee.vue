@@ -17,13 +17,12 @@
           v-model="data.name"
           clearable
           placeholder="搜索员工姓名"
-          @input="fetchEmployeeList"
         >
           <template #prefix>
             <el-icon><Search /></el-icon>
           </template>
         </el-input>
-        <el-select v-model="data.flag" placeholder="状态" @change="onStatusChange">
+        <el-select v-model="data.flag" placeholder="状态">
           <el-option label="正常" :value="0" />
           <el-option label="删除" :value="1" />
         </el-select>
@@ -124,6 +123,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Search } from '@element-plus/icons-vue'
+import { useFilterAutoQuery } from '../../../base/autoQuery.js'
 import AdminPageHeader from '../AdminPageHeader.vue'
 import { confirmDelete, formatDate } from '../adminShared.js'
 import {
@@ -282,4 +282,7 @@ const employeeFormRules = reactive({
   name: [{ required: true, message: '请输入员工姓名', trigger: 'blur' }],
   modeId: [{ required: true, message: '请选择工作方式', trigger: 'change' }]
 })
+// 筛选条件一变就查一次（300ms 防抖），页面上不放「查询」按钮
+useFilterAutoQuery(() => [data.name, data.flag], fetchEmployeeList)
+
 </script>

@@ -13,7 +13,7 @@
 
     <div class="filter-card">
       <div class="filter-bar">
-        <el-select v-model="data.factoryId" placeholder="全部成衣厂" clearable class="filter-wide">
+        <el-select filterable v-model="data.factoryId" placeholder="全部成衣厂" clearable class="filter-wide">
           <el-option v-for="item in data.factoryOptions" :key="item.id" :label="item.factoryName" :value="item.id" />
         </el-select>
         <el-select v-model="data.status" placeholder="全部状态" clearable>

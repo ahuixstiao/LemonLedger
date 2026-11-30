@@ -17,13 +17,12 @@
           v-model="data.factoryName"
           clearable
           placeholder="搜索工厂名称"
-          @input="fetchFactoryList"
         >
           <template #prefix>
             <el-icon><Search /></el-icon>
           </template>
         </el-input>
-        <el-select v-model="data.flag" placeholder="状态" @change="onStatusChange">
+        <el-select v-model="data.flag" placeholder="状态">
           <el-option label="正常" :value="0" />
           <el-option label="删除" :value="1" />
         </el-select>
@@ -122,6 +121,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Search } from '@element-plus/icons-vue'
+import { useFilterAutoQuery } from '../../../base/autoQuery.js'
 import AdminPageHeader from '../AdminPageHeader.vue'
 import { confirmDelete, formatDate } from '../adminShared.js'
 import {
@@ -277,4 +277,7 @@ const factoryFormRules = reactive({
   factoryName: [{ required: true, message: '请输入工厂名称', trigger: 'blur' }],
   createdDate: [{ required: true, message: '请选择创建日期', trigger: 'change' }]
 })
+// 筛选条件一变就查一次（300ms 防抖），页面上不放「查询」按钮
+useFilterAutoQuery(() => [data.factoryName, data.flag], fetchFactoryList)
+
 </script>

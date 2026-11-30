@@ -19,7 +19,6 @@
           clearable
           placeholder="全部成衣厂"
           class="filter-wide"
-          @change="onFilterChange"
         >
           <el-option v-for="item in data.factoryList" :key="item.id" :label="item.factoryName" :value="item.id" />
         </el-select>
@@ -27,16 +26,15 @@
           v-model="data.styleNumber"
           clearable
           placeholder="搜索款式编号"
-          @input="onSearch"
         >
           <template #prefix>
             <el-icon><Search /></el-icon>
           </template>
         </el-input>
-        <el-select v-model="data.categoryId" clearable placeholder="工作类型" @change="onFilterChange">
+        <el-select filterable v-model="data.categoryId" clearable placeholder="工作类型">
           <el-option v-for="item in data.categoryList" :key="item.id" :label="item.category" :value="item.id" />
         </el-select>
-        <el-select v-model="data.flag" placeholder="状态" @change="onFilterChange">
+        <el-select v-model="data.flag" placeholder="状态">
           <el-option label="正常" :value="0" />
           <el-option label="删除" :value="1" />
         </el-select>
@@ -220,6 +218,7 @@
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Search } from '@element-plus/icons-vue'
+import { useFilterAutoQuery } from '../../../base/autoQuery.js'
 import AdminPageHeader from '../AdminPageHeader.vue'
 import { confirmDelete, formatDate, formatMoney } from '../adminShared.js'
 import { useDialogShortcuts } from '../../../base/dialogShortcuts.js'
@@ -535,6 +534,9 @@ useDialogShortcuts({
   onConfirm: () => validatePriceForm(priceInfoFormRef.value),
   onCancel: closePriceDialog
 })
+// 筛选条件一变就查一次（300ms 防抖），页面上不放「查询」按钮
+useFilterAutoQuery(() => [data.factoryId, data.styleNumber, data.categoryId, data.flag], onSearch)
+
 </script>
 
 <style scoped>

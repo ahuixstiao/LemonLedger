@@ -13,12 +13,12 @@
 
     <div class="filter-card">
       <div class="filter-bar">
-        <el-input v-model="data.mode" clearable placeholder="搜索工作方式" @input="onSearch">
+        <el-input v-model="data.mode" clearable placeholder="搜索工作方式">
           <template #prefix>
             <el-icon><Search /></el-icon>
           </template>
         </el-input>
-        <el-select v-model="data.flag" placeholder="状态" @change="onStatusChange">
+        <el-select v-model="data.flag" placeholder="状态">
           <el-option label="正常" :value="0" />
           <el-option label="删除" :value="1" />
         </el-select>
@@ -92,6 +92,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Search } from '@element-plus/icons-vue'
+import { useFilterAutoQuery } from '../../../base/autoQuery.js'
 import AdminPageHeader from '../AdminPageHeader.vue'
 import { confirmDelete, formatDate } from '../adminShared.js'
 import { queryJobModeList, saveJobMode, deleteJobMode } from '../../../network/admin/index.js'
@@ -186,4 +187,7 @@ function resetFilter() {
 function isReadOnlyRow(row) {
   return Number(row?.flag) === 1 || Number(data.flag) === 1
 }
+// 筛选条件一变就查一次（300ms 防抖），页面上不放「查询」按钮
+useFilterAutoQuery(() => [data.mode, data.flag], onSearch)
+
 </script>

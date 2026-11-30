@@ -13,13 +13,13 @@
 
     <div class="filter-card">
       <div class="filter-bar">
-        <el-select v-model="data.modeId" clearable placeholder="工作方式" @change="onFilterChange">
+        <el-select filterable v-model="data.modeId" clearable placeholder="工作方式">
           <el-option v-for="item in data.modeList" :key="item.id" :label="item.mode" :value="item.id" />
         </el-select>
-        <el-select v-model="data.categoryId" clearable placeholder="工作类型" @change="onFilterChange">
+        <el-select filterable v-model="data.categoryId" clearable placeholder="工作类型">
           <el-option v-for="item in data.categoryList" :key="item.id" :label="item.category" :value="item.id" />
         </el-select>
-        <el-select v-model="data.flag" placeholder="状态" @change="onFilterChange">
+        <el-select v-model="data.flag" placeholder="状态">
           <el-option label="正常" :value="0" />
           <el-option label="删除" :value="1" />
         </el-select>
@@ -115,6 +115,7 @@
 <script setup>
 import { nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
+import { useFilterAutoQuery } from '../../../base/autoQuery.js'
 import AdminPageHeader from '../AdminPageHeader.vue'
 import { confirmDelete, formatDate, formatMoney, modeTagType } from '../adminShared.js'
 import { useDialogShortcuts } from '../../../base/dialogShortcuts.js'
@@ -276,4 +277,7 @@ useDialogShortcuts({
   onConfirm: () => submit(formRef.value),
   onCancel: closeDialog
 })
+// 筛选条件一变就查一次（300ms 防抖），页面上不放「查询」按钮
+useFilterAutoQuery(() => [data.modeId, data.categoryId, data.flag], onFilterChange)
+
 </script>

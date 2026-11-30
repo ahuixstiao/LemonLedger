@@ -29,7 +29,7 @@
 
     <div class="filter-card">
       <div class="filter-bar">
-        <el-select v-model="data.factoryId" class="filter-wide" placeholder="全部成衣厂" clearable>…</el-select>
+        <el-select filterable v-model="data.factoryId" class="filter-wide" placeholder="全部成衣厂" clearable>…</el-select>
         <el-input v-model="data.keyword" placeholder="搜索关键字" clearable>
           <template #prefix><el-icon><Search /></el-icon></template>
         </el-input>
@@ -100,7 +100,7 @@
 </template>
 ```
 页面特有约定：
-- 涉及下拉筛选框必须支持输入筛选（`filterable`）；
+- 筛选区的下拉一律加 `filterable`（可输入搜索），**只有「状态」类下拉不加**（选项固定且很少：正常/已删除、未结清/部分结清/已结清）；
 - 所有筛选条件都是输入即查：用 `src/base/autoQuery.js` 的 `useFilterAutoQuery(() => [data.a, data.b], onSearch)`，
   不要再写 `@change` / `@input` 立即触发，页面上也不放「查询」按钮（只留「重置」）；
 
@@ -125,6 +125,7 @@
 - [ ] `npm run build` 通过；
 - [ ] 确认手机端浏览页面的布局是否正常；
 - [ ] 筛选区没有「查询」按钮，输入/选择后自动出结果（300ms 防抖，不多发请求）；
+- [ ] 筛选区下拉都能输入搜索（`filterable`），状态类下拉保持不可输入；
 - [ ] 1440×900 和 390×844 各截一张图：页头、筛选、卡片、分页位置都对（分页在卡片外、底部留间距）；
 - [ ] 表格列宽用 `min-width`，不写百分比；`align="center"`；
 - [ ] 弹窗宽度 400 / 420 / 460 / 520px，`label-position="top"`，footer 带快捷键提示；
