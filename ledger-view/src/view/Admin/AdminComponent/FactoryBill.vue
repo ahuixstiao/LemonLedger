@@ -34,22 +34,20 @@
           clearable
           placeholder="全部成衣厂"
           class="filter-wide"
-          @change="onFilterChange"
         >
           <el-option v-for="item in data.factoryList" :key="item.id" :label="item.factoryName" :value="item.id" />
         </el-select>
-        <el-input v-model="data.number" clearable placeholder="床号" @input="onSearch">
+        <el-input v-model="data.number" clearable placeholder="床号">
           <template #prefix>
             <el-icon><Search /></el-icon>
           </template>
         </el-input>
-        <el-input v-model="data.styleNumber" clearable placeholder="款式编号" @input="onSearch" />
+        <el-input v-model="data.styleNumber" clearable placeholder="款式编号" />
         <el-select
           v-model="data.category"
           filterable
           clearable
           placeholder="工作类型"
-          @change="onFilterChange"
         >
           <el-option
             v-for="item in data.jobCategoryList"
@@ -58,7 +56,7 @@
             :value="item.category"
           />
         </el-select>
-        <el-select v-model="data.flag" placeholder="状态" @change="onFilterChange">
+        <el-select v-model="data.flag" placeholder="状态">
           <el-option label="正常" :value="0" />
           <el-option label="删除" :value="1" />
         </el-select>
@@ -70,7 +68,6 @@
             value-format="YYYY-MM-DD"
             placeholder="开始日期"
             class="filter-date"
-            @change="onFilterChange"
           />
           <span class="range-sep">→</span>
           <el-date-picker
@@ -80,11 +77,9 @@
             value-format="YYYY-MM-DD"
             placeholder="结束日期"
             class="filter-date"
-            @change="onFilterChange"
           />
         </div>
         <div class="filter-actions">
-          <el-button type="primary" @click="onFilterChange">查询</el-button>
           <el-button @click="resetQueryCondition">重置</el-button>
         </div>
       </div>
@@ -308,6 +303,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Search, TrendCharts } from '@element-plus/icons-vue'
 import { useTransition } from '@vueuse/core'
 import AdminPageHeader from '../AdminPageHeader.vue'
+import { useFilterAutoQuery } from '../../../base/autoQuery.js'
 import { confirmDelete, formatDate, formatMoney, formatNumber } from '../adminShared.js'
 import { recentDateRange } from '../../../base/dateRange.js'
 import { useDialogShortcuts } from '../../../base/dialogShortcuts.js'
@@ -362,6 +358,7 @@ const billTotal = ref(0)
 const outputValue = useTransition(billTotal, {
   duration: 1000
 })
+
 
 onMounted(() => {
   loadFactoryList()
@@ -769,6 +766,9 @@ useDialogShortcuts({
   onConfirm: () => validateBillForm(billInfoFormRef.value),
   onCancel: closeBillDialog
 })
+// 筛选条件一变就查一次，页面上不再放「查询」按钮
+useFilterAutoQuery(() => [data.factoryId, data.number, data.styleNumber, data.category, data.flag, data.startDate, data.endDate], onSearch)
+
 </script>
 
 <style scoped>

@@ -69,7 +69,6 @@
     </template>
 
     <div class="filter-actions">
-      <el-button type="primary" @click="emit('query')">{{ queryText }}</el-button>
       <el-button v-if="showReset" @click="handleReset">{{ resetText }}</el-button>
     </div>
   </div>
@@ -83,10 +82,8 @@ const props = defineProps({
   fields: { type: Array, default: () => [] },
   initialValue: { type: Object, default: () => ({}) },
   showReset: { type: Boolean, default: true },
-  queryText: { type: String, default: '查询' },
   resetText: { type: String, default: '重置' },
-  // 改完筛选条件自动查一次（旧版就是这个行为，改成只认按钮后
-  // 很多人改完日期没点「查询」，以为数据没了）
+  // 筛选条件一变就自动查一次：很多人改完日期没点「查询」，以为数据没了
   queryOnChange: { type: Boolean, default: true },
   queryDelay: { type: Number, default: 300 }
 })

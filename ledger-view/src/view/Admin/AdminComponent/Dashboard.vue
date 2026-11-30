@@ -21,7 +21,6 @@
             placeholder="开始日期"
             value-format="YYYY-MM-DD"
             class="filter-date"
-            @change="fetchSummary"
           />
           <span class="range-sep">→</span>
           <el-date-picker
@@ -30,12 +29,10 @@
             placeholder="结束日期"
             value-format="YYYY-MM-DD"
             class="filter-date"
-            @change="fetchSummary"
           />
         </div>
         <span class="range-hint">默认看最近 30 天</span>
         <div class="filter-actions">
-          <el-button type="primary" @click="fetchSummary">查询</el-button>
           <el-button @click="resetRange">重置</el-button>
         </div>
       </div>
@@ -133,6 +130,7 @@ import { computed, onMounted, reactive } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import AdminPageHeader from '../AdminPageHeader.vue'
+import { useFilterAutoQuery } from '../../../base/autoQuery.js'
 import { formatDate, formatMoney, formatNumber } from '../adminShared.js'
 import { queryDashboardSummary } from '../../../network/admin/index.js'
 import { recentDateRange } from '../../../base/dateRange.js'
@@ -211,7 +209,11 @@ const resetRange = () => {
 
 const goReconcile = () => router.push('/admin/reconcile')
 
+
 onMounted(fetchSummary)
+// 筛选条件一变就查一次，页面上不再放「查询」按钮
+useFilterAutoQuery(() => [data.startDate, data.endDate], fetchSummary)
+
 </script>
 
 <style scoped>

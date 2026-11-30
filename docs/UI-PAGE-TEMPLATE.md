@@ -30,11 +30,10 @@
     <div class="filter-card">
       <div class="filter-bar">
         <el-select v-model="data.factoryId" class="filter-wide" placeholder="全部成衣厂" clearable>…</el-select>
-        <el-input v-model="data.keyword" placeholder="搜索关键字" clearable @keyup.enter="onSearch">
+        <el-input v-model="data.keyword" placeholder="搜索关键字" clearable>
           <template #prefix><el-icon><Search /></el-icon></template>
         </el-input>
         <div class="filter-actions">
-          <el-button type="primary" @click="onSearch">查询</el-button>
           <el-button @click="onReset">重置</el-button>
         </div>
       </div>
@@ -100,12 +99,16 @@
   </FrontShell>
 </template>
 ```
+页面特有约定：
+- 涉及下拉筛选框必须支持输入筛选（`filterable`）；
+- 所有筛选条件都是输入即查：用 `src/base/autoQuery.js` 的 `useFilterAutoQuery(() => [data.a, data.b], onSearch)`，
+  不要再写 `@change` / `@input` 立即触发，页面上也不放「查询」按钮（只留「重置」）；
 
 前台特有约定：
 
 - 外层必须包 `FrontShell`（顶栏 + 内容区），不要自己在页面里写顶栏；
 - 断点统一 960px，`data.isNarrow = window.matchMedia('(max-width: 960px)').matches`，窄屏交给组件的 `mobile` 卡片列表；
-- 筛选用 `CommonFilterBar`（字段宽度固定 180 / `.filter-wide` 220 / 日期 `.filter-dates` 150），改动走 300ms 防抖自动查询，也可以保留「查询」按钮；
+- 筛选用 `CommonFilterBar`（字段宽度固定 180 / `.filter-wide` 220 / 日期 `.filter-dates` 150），改动走 300ms 防抖自动查询；页面上**不再放「查询」按钮**，只留「重置」；
 - 默认日期区间用 `src/base/dateRange.js` 的 `recentDateRange(30)`，空列表要有区分「没数据 / 条件太窄」的空态文案；
 - 图片地址统一走 `${VITE_BASE_URL}/admin/factoryStyle/imageView/…` 这类后端代理路径，不要写死磁盘路径。
 
@@ -121,6 +124,7 @@
 
 - [ ] `npm run build` 通过；
 - [ ] 确认手机端浏览页面的布局是否正常；
+- [ ] 筛选区没有「查询」按钮，输入/选择后自动出结果（300ms 防抖，不多发请求）；
 - [ ] 1440×900 和 390×844 各截一张图：页头、筛选、卡片、分页位置都对（分页在卡片外、底部留间距）；
 - [ ] 表格列宽用 `min-width`，不写百分比；`align="center"`；
 - [ ] 弹窗宽度 400 / 420 / 460 / 520px，`label-position="top"`，footer 带快捷键提示；

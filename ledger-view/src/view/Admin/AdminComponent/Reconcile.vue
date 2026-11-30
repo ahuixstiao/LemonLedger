@@ -15,8 +15,6 @@
           clearable
           filterable
           class="filter-wide"
-          @change="handleFilterChange"
-          @clear="handleFilterChange"
         >
           <el-option
             v-for="item in data.factoryOptions"
@@ -33,7 +31,6 @@
             value-format="YYYY-MM-DD"
             placeholder="开始日期"
             class="filter-date"
-            @change="handleFilterChange"
           />
           <span class="range-sep">→</span>
           <el-date-picker
@@ -43,12 +40,10 @@
             value-format="YYYY-MM-DD"
             placeholder="结束日期"
             class="filter-date"
-            @change="handleFilterChange"
           />
         </div>
-        <el-checkbox v-model="data.onlyDiff" @change="handleFilterChange">只看有差异</el-checkbox>
+        <el-checkbox v-model="data.onlyDiff">只看有差异</el-checkbox>
         <div class="filter-actions">
-          <el-button type="primary" @click="handleFilterChange">查询</el-button>
           <el-button @click="resetFilter">重置</el-button>
         </div>
       </div>
@@ -151,6 +146,7 @@
 import { computed, onMounted, reactive } from 'vue'
 import { ElMessage } from 'element-plus'
 import AdminPageHeader from '../AdminPageHeader.vue'
+import { useFilterAutoQuery } from '../../../base/autoQuery.js'
 import { formatMoney, formatNumber } from '../adminShared.js'
 import { queryBillReconcile, queryAdminFactoryList } from '../../../network/admin/index.js'
 
@@ -180,6 +176,7 @@ const totalBillQty = computed(() => sumField('billQty'))
 const totalDoneQty = computed(() => sumField('doneQty'))
 const totalDiff = computed(() => totalBillQty.value - totalDoneQty.value)
 const diffCount = computed(() => filteredData.value.filter(row => Number(row.diffQty || 0) !== 0).length)
+
 
 onMounted(async () => {
   await loadFactoryOptions()
@@ -273,6 +270,9 @@ function rowNote(row) {
   if (!done) return '未认领'
   return diff > 0 ? `还差 ${formatNumber(diff)}` : `多做 ${formatNumber(-diff)}`
 }
+// 筛选条件一变就查一次，页面上不再放「查询」按钮
+useFilterAutoQuery(() => [data.factoryId, data.startDate, data.endDate, data.onlyDiff], handleFilterChange)
+
 </script>
 
 <style scoped>

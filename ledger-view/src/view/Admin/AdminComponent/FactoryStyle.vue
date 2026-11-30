@@ -17,18 +17,17 @@
 
     <div class="filter-card">
       <div class="filter-bar">
-        <el-select v-model="data.factoryId" class="filter-wide" placeholder="全部成衣厂" clearable @change="onFilterChange">
+        <el-select v-model="data.factoryId" class="filter-wide" placeholder="全部成衣厂" clearable>
           <el-option v-for="item in data.factoryList" :key="item.id" :label="item.factoryName" :value="item.id" />
         </el-select>
-        <el-input v-model="data.styleNumber" placeholder="搜索款式编号" clearable @keyup.enter="onSearch">
+        <el-input v-model="data.styleNumber" placeholder="搜索款式编号" clearable>
           <template #prefix><el-icon><Search /></el-icon></template>
         </el-input>
-        <el-select v-model="data.flag" placeholder="正常" @change="onFilterChange">
+        <el-select v-model="data.flag" placeholder="正常">
           <el-option label="正常" :value="0" />
           <el-option label="已删除" :value="1" />
         </el-select>
         <div class="filter-actions">
-          <el-button type="primary" @click="onSearch">查询</el-button>
           <el-button @click="resetStyleFilter">重置</el-button>
         </div>
       </div>
@@ -153,6 +152,7 @@ import { nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Plus, Search } from '@element-plus/icons-vue'
 import AdminPageHeader from '../AdminPageHeader.vue'
+import { useFilterAutoQuery } from '../../../base/autoQuery.js'
 import { confirmDelete, formatDate, formatNumber } from '../adminShared.js'
 import { useDialogShortcuts } from '../../../base/dialogShortcuts.js'
 import { queryFactoryList } from '../../../network/index.js'
@@ -186,6 +186,7 @@ const data = reactive({
   editStyleDialogMode: 0,
   imageVersion: 0
 })
+
 
 onMounted(() => {
   loadFactoryList()
@@ -423,6 +424,9 @@ const removeStyleImage = async row => {
     ElMessage.error(res.message || '删除图片失败')
   }
 }
+// 筛选条件一变就查一次，页面上不再放「查询」按钮
+useFilterAutoQuery(() => [data.factoryId, data.styleNumber, data.flag], onSearch)
+
 </script>
 
 <style scoped>

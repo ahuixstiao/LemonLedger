@@ -15,8 +15,6 @@
           clearable
           filterable
           class="filter-wide"
-          @change="handleQuery"
-          @clear="handleQuery"
         >
           <el-option
             v-for="item in data.employeeOptions"
@@ -33,7 +31,6 @@
             value-format="YYYY-MM-DD"
             placeholder="开始日期"
             class="filter-date"
-            @change="handleQuery"
           />
           <span class="range-sep">→</span>
           <el-date-picker
@@ -43,12 +40,10 @@
             value-format="YYYY-MM-DD"
             placeholder="结束日期"
             class="filter-date"
-            @change="handleQuery"
           />
         </div>
         <div class="filter-actions">
           <span class="filter-hint">默认看最近 30 天</span>
-          <el-button type="primary" @click="handleQuery">查询</el-button>
           <el-button @click="resetFilter">重置</el-button>
         </div>
       </div>
@@ -146,6 +141,7 @@
 import { computed, onMounted, reactive } from 'vue'
 import { ElMessage } from 'element-plus'
 import AdminPageHeader from '../AdminPageHeader.vue'
+import { useFilterAutoQuery } from '../../../base/autoQuery.js'
 import { formatMoney, formatNumber } from '../adminShared.js'
 import { recentDateRange } from '../../../base/dateRange.js'
 import { queryAdminEmployeeList } from '../../../network/admin/index.js'
@@ -186,6 +182,7 @@ const pageData = computed(() => {
 const maxQuantity = computed(() =>
   data.rows.reduce((max, row) => Math.max(max, Number(row.quantity || 0)), 0)
 )
+
 
 onMounted(() => {
   loadEmployeeOptions()
@@ -251,6 +248,9 @@ function barWidth(quantity) {
   if (!maxQuantity.value) return '0%'
   return `${Math.max(4, (Number(quantity || 0) / maxQuantity.value) * 100)}%`
 }
+// 筛选条件一变就查一次，页面上不再放「查询」按钮
+useFilterAutoQuery(() => [data.employeeId, data.startDate, data.endDate], handleQuery)
+
 </script>
 
 <style scoped>

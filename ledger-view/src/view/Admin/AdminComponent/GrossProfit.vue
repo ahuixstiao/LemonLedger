@@ -15,8 +15,6 @@
           clearable
           filterable
           class="filter-wide"
-          @change="handleFilterChange"
-          @clear="handleFilterChange"
         >
           <el-option
             v-for="item in factoryOptions"
@@ -33,7 +31,6 @@
             value-format="YYYY-MM-DD"
             placeholder="开始日期"
             class="filter-date"
-            @change="handleFilterChange"
           />
           <span class="range-sep">→</span>
           <el-date-picker
@@ -43,12 +40,10 @@
             value-format="YYYY-MM-DD"
             placeholder="结束日期"
             class="filter-date"
-            @change="handleFilterChange"
           />
         </div>
         <div class="filter-actions">
           <span class="filter-hint">默认看最近 30 天</span>
-          <el-button type="primary" @click="handleFilterChange">查询</el-button>
           <el-button @click="resetFilter">重置</el-button>
         </div>
       </div>
@@ -206,6 +201,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import AdminPageHeader from '../AdminPageHeader.vue'
+import { useFilterAutoQuery } from '../../../base/autoQuery.js'
 import { formatMoney } from '../adminShared.js'
 import { recentDateRange } from '../../../base/dateRange.js'
 import { queryFactoryGrossProfit, queryGrossTrend } from '../../../network/admin/index.js'
@@ -421,6 +417,7 @@ async function fetchTrend() {
   hoverIndex.value = null
 }
 
+
 onMounted(() => {
   fetchList()
   fetchTrend()
@@ -468,6 +465,9 @@ function marginRate(row) {
   if (!bill) return '–'
   return `${((Number(row.grossProfit || 0) / bill) * 100).toFixed(1)}%`
 }
+
+// 筛选条件一变就查一次，页面上不再放「查询」按钮
+useFilterAutoQuery(() => [data.factoryName, data.startDate, data.endDate], handleFilterChange)
 
 </script>
 

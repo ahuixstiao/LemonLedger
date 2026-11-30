@@ -13,10 +13,10 @@
 
     <div class="filter-card">
       <div class="filter-bar">
-        <el-select v-model="data.factoryId" placeholder="全部成衣厂" clearable class="filter-wide" @change="handleSearch">
+        <el-select v-model="data.factoryId" placeholder="全部成衣厂" clearable class="filter-wide">
           <el-option v-for="item in data.factoryOptions" :key="item.id" :label="item.factoryName" :value="item.id" />
         </el-select>
-        <el-select v-model="data.status" placeholder="全部状态" clearable @change="handleSearch">
+        <el-select v-model="data.status" placeholder="全部状态" clearable>
           <el-option label="未结清" :value="0" />
           <el-option label="部分结清" :value="1" />
           <el-option label="已结清" :value="2" />
@@ -37,7 +37,6 @@
             class="filter-date" />
         </div>
         <div class="filter-actions">
-          <el-button type="primary" @click="handleSearch">查询</el-button>
           <el-button @click="handleReset">重置</el-button>
         </div>
       </div>
@@ -197,6 +196,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import AdminPageHeader from '../AdminPageHeader.vue'
+import { useFilterAutoQuery } from '../../../base/autoQuery.js'
 import { confirmDelete, formatMoney, formatNumber, formatDate } from '../adminShared.js'
 import {
   exportSettlementExcel,
@@ -442,10 +442,14 @@ async function handleVoid(row) {
   }
 }
 
+
 onMounted(() => {
   loadFactoryOptions()
   fetchList()
 })
+// 筛选条件一变就查一次，页面上不再放「查询」按钮
+useFilterAutoQuery(() => [data.factoryId, data.status, data.startDate, data.endDate], handleSearch)
+
 </script>
 
 <style scoped>
