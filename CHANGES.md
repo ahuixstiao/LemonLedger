@@ -1019,3 +1019,5 @@ ledger-api/src/main/java/com/ledger/api/controller/admin/batch/BatchController.j
 - 部署镜像 2.25（compose 同步）；先备份后迁移（`ledger-20261129-194619.sql.gz`），前端 dist 重建由 nginx 直接生效。
 - 再调整（同日）：新增「个人中心」页——后端 `POST /admin/auth/changePassword`（校验旧密码、新旧不得相同、新密码 6~32 位，改完登出当前会话要求重登）；前端 `view/Admin/Profile.vue`（账号信息卡 + 改密表单，成功提示后回登录页），路由 `/admin/profile`，顶栏用户下拉加「个人中心」入口。部署镜像 2.26。`.gitignore` 补 `redis-data/` 与 `ledger-view/.tooling/`（本地 AOF 数据与 esbuild 临时目录不进仓库）。
 - 验证：错误旧密码 / 新旧相同 / 短密码均被拒（消息明确）；正确改密后旧 token 立即失效、新密码可登录；改回初始密码恢复现场；浏览器实测个人中心页布局正常、表单完整。
+- 再调整（2026-11-30）：修复前台「压花图片」页图片显示「暂无图片」。原因：前台图片地址由前端转成 `/admin/factoryStyle/imageView/**`（浏览器 img 标签不携带 token），被鉴权拦截后返回 401 JSON，图片加载失败走「暂无图片」兜底。修复：`SaTokenConfig` 排除该图片读取路径（样板图片是公开资源，前台工单页与压花图片页都要引图），其余后台接口照常拦截。部署镜像 2.27。
+- 验证：无 token 请求图片接口 → 200 + image/png（342KB 真实图片）；无 token 请求后台列表接口仍 401；前台压花图片页截图显示 10 张实拍图、共 139 条分页正常、无「暂无图片」。
