@@ -141,7 +141,9 @@
             ref="styleSelectRef"
             v-model="factoryPieceRateInfoRef.styleId"
             filterable
-            placeholder="先选成衣厂，再选款式"
+            allow-create
+            default-first-option
+            placeholder="选择款式，或输入新编号回车自动创建"
             :disabled="!factoryPieceRateInfoRef.factoryId"
           >
             <el-option
@@ -151,8 +153,8 @@
               :value="item.id"
             />
           </el-select>
-          <div v-if="!data.styleList.length && factoryPieceRateInfoRef.factoryId" class="sync-hint">
-            这个成衣厂还没有款式，先去「成衣厂款式」里添加。
+          <div v-if="factoryPieceRateInfoRef.factoryId" class="sync-hint">
+            输入新编号直接回车，系统会自动创建款式，不用先去「成衣厂款式」页面。
           </div>
         </el-form-item>
 
@@ -355,8 +357,24 @@ const isReadOnlyRow = row => {
   return Number(row?.flag) === 1 || Number(data.flag) === 1
 }
 
+/**
+ * 组装提交对象：选中下拉里的选项时 styleId 是数字（款式表主键），
+ * 直接提交；用户在输入框里打进新编号时 styleId 是字符串
+ * （Element Plus allow-create 保留输入类型，编号可能是纯数字文本，
+ * 不能用正则猜），转成 styleNumber 交给后端——后端按「成衣厂 + 编号」
+ * 找款式，找不到就自动创建。
+ */
+const buildSubmitPayload = () => {
+  const payload = { ...factoryPieceRateInfoRef }
+  if (typeof payload.styleId === 'string' && payload.styleId.trim() !== '') {
+    payload.styleNumber = payload.styleId.trim()
+    payload.styleId = null
+  }
+  return payload
+}
+
 const createFactoryPieceRate = async () => {
-  const { data: res } = await saveFactoryPieceRateInfo(factoryPieceRateInfoRef)
+  const { data: res } = await saveFactoryPieceRateInfo(buildSubmitPayload())
   if (res.status === 200) {
     ElMessage.success(`${res.message}，已保留成衣厂/工作类型/单价，换个款式编号就能继续加`)
     // 连续录入同一批单价是常态，这里不关弹窗，也不把整张表单清空：
@@ -386,7 +404,7 @@ const updateFactoryPieceRate = async () => {
   }
 
   const { data: res } = await updateFactoryPieceRateInfo(
-    factoryPieceRateInfoRef,
+    buildSubmitPayload(),
     priceChanged ? syncDateRange.startDate : '',
     priceChanged ? syncDateRange.endDate : ''
   )
@@ -508,7 +526,7 @@ const closePriceDialog = () => {
 
 const addPriceInfoRules = reactive({
   factoryId: [{ required: true, message: '请选择成衣厂', trigger: 'blur' }],
-  styleId: [{ required: true, message: '请选择款式编号', trigger: 'change' }],
+  styleId: [{ required: true, message: '请选择或输入款式编号', trigger: 'change' }],
   categoryId: [{ required: true, message: '请选择工作类型', trigger: 'blur' }],
   price: [{ required: true, message: '请输入计件单价', trigger: 'blur' }]
 })

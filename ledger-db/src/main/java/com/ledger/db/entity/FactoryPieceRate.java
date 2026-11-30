@@ -1,5 +1,6 @@
 package com.ledger.db.entity;
 
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.ledger.common.entity.ParentEntity;
 import lombok.Data;
@@ -43,5 +44,13 @@ public class FactoryPieceRate extends ParentEntity {
      * 计件单价
      */
     private BigDecimal price;
+
+    /**
+     * 款式编号文本（非表字段）：添加/修改时若没有选中已有款式，
+     * 前端把输入的款式编号放在这里，后端按「成衣厂 + 编号」找到款式，
+     * 找不到就自动创建一条，省得先去「成衣厂款式」页面添加。
+     */
+    @TableField(exist = false)
+    private String styleNumber;
 
 }

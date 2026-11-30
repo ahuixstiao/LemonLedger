@@ -87,9 +87,6 @@ public class FactoryPieceRateServiceImpl extends LedgerServiceImpl<FactoryPieceR
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Result<Object> saveFactoryPieceRateInfo(FactoryPieceRate factoryPieceRate) {
-        if (ObjectUtil.isEmpty(factoryPieceRate.getStyleId())) {
-            throw new BizException("请先选择款式");
-        }
         if (ObjectUtil.isEmpty(factoryPieceRate.getCategoryId())) {
             throw new BizException("请选择工作类型");
         }
@@ -97,11 +94,9 @@ public class FactoryPieceRateServiceImpl extends LedgerServiceImpl<FactoryPieceR
             throw new BizException("请填写计件单价");
         }
 
-        // 成衣厂取自款式本身，避免前端传错厂
-        FactoryStyle style = factoryStyleService.getById(factoryPieceRate.getStyleId());
-        if (ObjectUtil.isEmpty(style)) {
-            throw new BizException("款式不存在，请刷新后重试");
-        }
+        // 成衣厂取自款式本身，避免前端传错厂；没有款式时按「厂 + 编号」自动创建
+        FactoryStyle style = resolveStyle(factoryPieceRate);
+        factoryPieceRate.setStyleId(style.getId());
         factoryPieceRate.setFactoryId(style.getFactoryId());
 
         boolean exists = lambdaQuery()
@@ -116,6 +111,49 @@ public class FactoryPieceRateServiceImpl extends LedgerServiceImpl<FactoryPieceR
             throw new BizException("新增计件单价失败，请重试");
         }
         return Result.ok();
+    }
+
+    /**
+     * 解析要挂的款式：优先按 styleId 取已有款式；
+     * 没选款式时按「成衣厂 + 款式编号」找，找不到就自动创建一条款式，
+     * 这样在单价页直接输入新编号即可，不用先去「成衣厂款式」页面添加。
+     *
+     * @param input 提交的计件单价信息
+     * @return 解析出的款式（可能刚自动创建）
+     */
+    private FactoryStyle resolveStyle(FactoryPieceRate input) {
+        if (ObjectUtil.isNotEmpty(input.getStyleId())) {
+            FactoryStyle style = factoryStyleService.getById(input.getStyleId());
+            if (ObjectUtil.isEmpty(style)) {
+                throw new BizException("款式不存在，请刷新后重试");
+            }
+            return style;
+        }
+
+        if (StrUtil.isBlank(input.getStyleNumber())) {
+            throw new BizException("请先选择或输入款式编号");
+        }
+        if (ObjectUtil.isEmpty(input.getFactoryId())) {
+            throw new BizException("请选择成衣厂");
+        }
+
+        String styleNumber = input.getStyleNumber().trim();
+        FactoryStyle style = factoryStyleService.lambdaQuery()
+                .eq(FactoryStyle::getFactoryId, input.getFactoryId())
+                .eq(FactoryStyle::getStyleNumber, styleNumber)
+                .eq(FactoryStyle::getFlag, 0)
+                .one();
+        if (ObjectUtil.isNotEmpty(style)) {
+            return style;
+        }
+
+        style = new FactoryStyle();
+        style.setFactoryId(input.getFactoryId());
+        style.setStyleNumber(styleNumber);
+        if (!factoryStyleService.save(style)) {
+            throw new BizException("自动创建款式失败，请重试");
+        }
+        return style;
     }
 
     /**
@@ -159,12 +197,11 @@ public class FactoryPieceRateServiceImpl extends LedgerServiceImpl<FactoryPieceR
                     syncEnd.toString());
         }
 
-        // 换款式时成衣厂跟着款式走
-        if (ObjectUtil.isNotEmpty(factoryPieceRate.getStyleId())) {
-            FactoryStyle style = factoryStyleService.getById(factoryPieceRate.getStyleId());
-            if (ObjectUtil.isEmpty(style)) {
-                throw new BizException("款式不存在，请刷新后重试");
-            }
+        // 换款式时成衣厂跟着款式走；输入新编号时自动创建款式
+        if (ObjectUtil.isNotEmpty(factoryPieceRate.getStyleId())
+                || StrUtil.isNotBlank(factoryPieceRate.getStyleNumber())) {
+            FactoryStyle style = resolveStyle(factoryPieceRate);
+            factoryPieceRate.setStyleId(style.getId());
             factoryPieceRate.setFactoryId(style.getFactoryId());
         }
 

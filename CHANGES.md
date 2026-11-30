@@ -1021,3 +1021,19 @@ ledger-api/src/main/java/com/ledger/api/controller/admin/batch/BatchController.j
 - 验证：错误旧密码 / 新旧相同 / 短密码均被拒（消息明确）；正确改密后旧 token 立即失效、新密码可登录；改回初始密码恢复现场；浏览器实测个人中心页布局正常、表单完整。
 - 再调整（2026-11-30）：修复前台「压花图片」页图片显示「暂无图片」。原因：前台图片地址由前端转成 `/admin/factoryStyle/imageView/**`（浏览器 img 标签不携带 token），被鉴权拦截后返回 401 JSON，图片加载失败走「暂无图片」兜底。修复：`SaTokenConfig` 排除该图片读取路径（样板图片是公开资源，前台工单页与压花图片页都要引图），其余后台接口照常拦截。部署镜像 2.27。
 - 验证：无 token 请求图片接口 → 200 + image/png（342KB 真实图片）；无 token 请求后台列表接口仍 401；前台压花图片页截图显示 10 张实拍图、共 139 条分页正常、无「暂无图片」。
+
+## 42. 计件单价支持直接输入新款式编号自动建款（2026-11-30）
+
+- 需求：在「成衣厂计件单价」页面添加 / 编辑单价时，款式编号可以直接输入新编号回车，系统自动创建对应款式，不用先去「成衣厂款式」页面维护。
+- 后端：
+  - `FactoryPieceRate` 实体增加 `@TableField(exist = false) private String styleNumber;`（只作为入参文本，不进表）。
+  - `FactoryPieceRateServiceImpl` 新增私有方法 `resolveStyle`：`styleId` 非空走原逻辑（查不到报「款式不存在，请刷新后重试」）；`styleId` 为空时校验 `styleNumber` 与 `factoryId` 非空，按「成衣厂 + 编号」查款式，查到即复用，查不到则自动创建一条款式（失败报「自动创建款式失败，请重试」）。保存与更新接口都改走 `resolveStyle`，更新时「换款式」的判定兼容 `styleId` 与 `styleNumber` 两种入参。
+- 前端（`FactoryPieceRate.vue`）：
+  - 款式编号下拉加 `allow-create` + `default-first-option`，placeholder 改为「选择款式，或输入新编号回车自动创建」；下方常驻提示「输入新编号直接回车，系统会自动创建款式，不用先去「成衣厂款式」页面。」（选中成衣厂后出现，与下拉可用状态同步）。
+  - 新增 `buildSubmitPayload()`：`styleId` 为字符串（allow-create 输入值，含纯数字文本）时转成 `styleNumber`、`styleId` 置空——用类型区分而不是正则，因为款式编号本身可能是纯数字文本；下拉选项（数字 id）照常传 `styleId`。新增与编辑提交都改用它。
+- 部署镜像 2.28（compose 同步），前端 dist 重建由 nginx 直接生效。
+- 验证（临时账号 __qa_tmp，测后删除）：
+  - 新编号「QA-自动建款-1130」添加单价 → 200，自动创建款式（数据库 HEX 校验编号无误）；
+  - 同款式同工种重复添加 → 提示「计件单价信息已存在」；同编号换工种 → 复用同一款式，不重复建款；
+  - 传既有 `styleId` 添加 / 编辑 → 老路径回归正常；编辑接口传新编号 → 自动创建新款式并回填。
+  - 浏览器实测：弹窗字段、placeholder 与提示文字正常，选成衣厂后提示出现，无控制台报错。
