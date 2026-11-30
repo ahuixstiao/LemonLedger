@@ -10,7 +10,7 @@
         fb.piece_rate_id,    <!-- 报价ID -->
         factory.factory_name,    <!-- 成衣厂名称 -->
         fb.number,          <!-- 床号 -->
-        fq.style_number,    <!-- 款式编号（来自报价表） -->
+        fs.style_number,    <!-- 款式编号（来自款式表） -->
         fq.category_id,     <!-- 工作类型ID（来自报价表） -->
         fjc.category,       <!-- 工作类型名称 -->
         fb.quantity,        <!-- 数量 -->
@@ -20,6 +20,7 @@
         from factory_bill fb
         left join factory on fb.factory_id = factory.id and factory.flag = 0
         left join factory_piece_rate fq on fb.piece_rate_id = fq.id and fq.factory_id = fb.factory_id and fq.flag = 0
+        left join factory_style fs on fq.style_id = fs.id and fs.flag = 0
         left join job_category fjc on fq.category_id = fjc.id and fjc.flag = 0
         <where>
             fb.flag = #{flag}
@@ -33,7 +34,7 @@
             </if>
             <!-- 如果传入款式编号则按报价表款式编号查询 -->
             <if test="styleNumber != null and styleNumber != '' ">
-                and fq.style_number like CONCAT('%', #{styleNumber}, '%')
+                and fs.style_number like CONCAT('%', #{styleNumber}, '%')
             </if>
             <!-- 如果传入工作类型则按报价表关联的工作类型名称精确匹配 -->
             <if test="category != null and category != '' ">
@@ -59,7 +60,7 @@
             </choose>
         </where>
         <!-- 按日期、成衣厂名称、床号排序 -->
-        order by fb.created_date asc, factory.factory_name collate utf8mb4_zh_0900_as_cs asc, fb.number asc
+        order by fb.created_date asc, factory.factory_name collate utf8mb4_zh_0900_as_cs asc, fb.number asc, fb.id asc
     </select>
 
     <!-- 获取指定工厂的账单 -->
@@ -108,7 +109,7 @@
         fb.factory_id,
         factory.factory_name as factoryName,
         fb.number,
-        fq.style_number,
+        fs.style_number,
         fq.category_id as categoryId,
         fjc.category,
         fb.quantity,
@@ -122,6 +123,7 @@
         on fb.piece_rate_id = fq.id
         and fq.factory_id = fb.factory_id
         and fq.flag = 0
+        left join factory_style fs on fq.style_id = fs.id and fs.flag = 0
         left join job_category fjc on fq.category_id = fjc.id and fjc.flag = 0
 
         <where>
@@ -164,8 +166,8 @@
                         <when test="col == 'factory.factory_name' or col == 'factoryName' or col == 'factory_name'">
                             factory.factory_name
                         </when>
-                        <when test="col == 'fq.style_number' or col == 'styleNumber' or col == 'style_number'">
-                            fq.style_number
+                        <when test="col == 'fq.style_number' or col == 'fs.style_number' or col == 'styleNumber' or col == 'style_number'">
+                            fs.style_number
                         </when>
                         <when test="col == 'fjc.category' or col == 'category'">
                             fjc.category
@@ -219,7 +221,7 @@
         group by factory_id
         ) j on j.factory_id = f.id
         where f.flag = 0
-        order by gross_profit desc, f.factory_name asc
+        order by gross_profit desc, f.factory_name asc, f.id asc
     </select>
 
 
@@ -273,7 +275,7 @@
             </if>
         </where>
         order by abs(coalesce(b.bill_qty, 0) - least(coalesce(j.emboss_qty, 0), coalesce(j.glue_qty, 0))) desc,
-        f.factory_name asc, t.number asc
+        f.factory_name asc, t.number asc, t.id asc
     </select>
 
 

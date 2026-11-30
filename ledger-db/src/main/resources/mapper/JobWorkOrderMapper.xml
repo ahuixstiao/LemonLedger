@@ -68,7 +68,7 @@
                 </choose>
             </where>
         ) t
-        order by t.created_date desc, t.factory_name collate utf8mb4_zh_0900_as_cs asc, t.number asc
+        order by t.created_date desc, t.factory_name collate utf8mb4_zh_0900_as_cs asc, t.number asc, t.id desc
     </select>
 
 </mapper>

@@ -1037,3 +1037,20 @@ ledger-api/src/main/java/com/ledger/api/controller/admin/batch/BatchController.j
   - 同款式同工种重复添加 → 提示「计件单价信息已存在」；同编号换工种 → 复用同一款式，不重复建款；
   - 传既有 `styleId` 添加 / 编辑 → 老路径回归正常；编辑接口传新编号 → 自动创建新款式并回填。
   - 浏览器实测：弹窗字段、placeholder 与提示文字正常，选成衣厂后提示出现，无控制台报错。
+
+## 43. 修复列表分页串页（第 2 页切第 3 页重复数据）（2026-11-30）
+
+- 现象：后台「成衣厂计件单价」从第 2 页切到第 3 页时，只有第一行是新的，其余仍是第 2 页的数据；切其他页正常。
+- 根因：列表 SQL 的 `order by` 只有非唯一列（如 `order by factory.factory_name desc`），同厂大量并列；MySQL 对并列行用 filesort 排序，不同 `LIMIT/OFFSET` 语句的返回顺序不稳定，于是同一行会同时出现在两页、另一些行永远翻不到。前端分页参数本身没问题。
+- 修法：所有分页列表的排序尾部补一列唯一键（同时补在导出、对账这类同源查询上）：
+  - `FactoryPieceRateMapper.xml`：`order by factory.factory_name desc, fq.id desc`；
+  - `FactoryStyleMapper.xml`：追加 `, fs.id desc`；
+  - `JobMapper.xml`：工单列表追加 `, job.id asc`，员工产能追加 `, j.employee_id asc`；
+  - `FactoryBillMapper.xml`：账单列表追加 `, fb.id asc`，按厂毛利追加 `, f.id asc`，对账 Top5 追加 `, t.id asc`；
+  - `JobWorkOrderMapper.xml`：认领工单列表追加 `, t.id desc`。
+- 顺带修复（同一次排查发现）：`FactoryBillMapper` 的账单列表与导出 SQL 仍在取 `fq.style_number`，而该列在 0.0.7 已迁到 `factory_style`，导致 `/admin/factoryBill` 直接 500。改为 `left join factory_style fs on fq.style_id = fs.id and fs.flag = 0`，取 `fs.style_number`，款式筛选与导出排序白名单同步改掉。
+- 验证：
+  - SQL 直连复现修复前：页 1 与页 2 的 id 交集 `{41, 63}`；修复后 6 页共 60 条 distinct = 60。
+  - 接口逐页拉取：计件单价 60/60、成衣厂款式 50/50、账单 40/40、员工计件单价 18/18、员工 12/12、账单结算 8/8、认领工单 30/30，均无重复。
+  - 浏览器实测（临时账号，测后已删）：第 2 页 → 第 3 页 10 行全部不同，页码高亮 3，分页显示「共 720 条」。
+- 部署镜像 2.29（compose 同步）。

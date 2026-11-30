@@ -28,7 +28,7 @@
         <if test="onlyWithImage != null and onlyWithImage">
             and fs.image_path is not null and fs.image_path != ''
         </if>
-        order by factory.factory_name desc, fs.style_number asc
+        order by factory.factory_name desc, fs.style_number asc, fs.id desc
     </select>
 
     <!-- 某个成衣厂下的款式下拉列表（有单价的排前面，其余按编号） -->

@@ -67,7 +67,7 @@
             </choose>
         </where>
         <!-- 按日期和员工名称排序 -->
-        order by job.created_date asc, emp.name collate utf8mb4_zh_0900_as_cs asc
+        order by job.created_date asc, emp.name collate utf8mb4_zh_0900_as_cs asc, job.id asc
     </select>
 
 
@@ -127,6 +127,6 @@
         where j.flag = 0 and j.created_date between #{startDate} and #{endDate}
         <if test="employeeId != null"> and j.employee_id = #{employeeId}</if>
         group by j.employee_id, e.name
-        order by quantity desc, salary desc
+        order by quantity desc, salary desc, j.employee_id asc
     </select>
 </mapper>

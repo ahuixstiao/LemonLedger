@@ -32,7 +32,7 @@
         <if test="categoryId != null and categoryId != '' ">
             and fq.category_id = #{categoryId}
         </if>
-        order by factory.factory_name desc
+        order by factory.factory_name desc, fq.id desc
     </select>
 
 
