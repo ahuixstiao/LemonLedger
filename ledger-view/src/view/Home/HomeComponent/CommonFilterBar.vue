@@ -34,7 +34,7 @@
         :placeholder="field.placeholder"
         :filterable="field.filterable ?? false"
         :clearable="field.clearable ?? false"
-        :class="{ 'filter-wide': field.wide }"
+        :class="{ 'filter-wide': field.wide, 'filter-narrow': field.narrow }"
         @update:model-value="val => updateField(field.key, val)"
       >
         <el-option
@@ -63,7 +63,7 @@
         :model-value="modelValue[field.key]"
         :placeholder="field.placeholder"
         :clearable="field.clearable ?? false"
-        :class="{ 'filter-wide': field.wide }"
+        :class="{ 'filter-wide': field.wide, 'filter-narrow': field.narrow }"
         @update:model-value="val => updateField(field.key, val)"
       />
     </template>

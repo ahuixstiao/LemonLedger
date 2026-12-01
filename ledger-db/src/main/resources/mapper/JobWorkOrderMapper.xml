@@ -18,6 +18,17 @@
             <if test="categoryId != null">
                 and jwo.category_id = #{categoryId}
             </if>
+            <!-- 认领状态：1 未认领（两道都没领）、2 认领中（领过但没满）、3 已认满（两道都够数） -->
+            <if test="claimStatus != null and claimStatus == 1">
+                and jwo.claimed_emboss = 0 and jwo.claimed_glue = 0
+            </if>
+            <if test="claimStatus != null and claimStatus == 2">
+                and least(jwo.claimed_emboss, jwo.claimed_glue) &lt; jwo.quantity
+                and (jwo.claimed_emboss &gt; 0 or jwo.claimed_glue &gt; 0)
+            </if>
+            <if test="claimStatus != null and claimStatus == 3">
+                and least(jwo.claimed_emboss, jwo.claimed_glue) &gt;= jwo.quantity
+            </if>
             <choose>
                 <when test="startDate != null and startDate != '' and endDate != null and endDate != ''">
                     and jwo.created_date between #{startDate} and #{endDate}

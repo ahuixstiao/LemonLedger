@@ -57,10 +57,11 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
             Integer categoryId,
             String startDate,
             String endDate,
-            Integer flag
+            Integer flag,
+            Integer claimStatus
     ) {
         JobWorkOrderSummaryDTO summary = jobWorkOrderMapper.selectWorkOrderSummary(
-                factoryId, number, styleNumber, categoryId, startDate, endDate, flag
+                factoryId, number, styleNumber, categoryId, startDate, endDate, flag, claimStatus
         );
         return Result.ok(summary == null ? new JobWorkOrderSummaryDTO() : summary);
     }
@@ -90,7 +91,8 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
             String endDate,
             Integer currentPage,
             Integer pageSize,
-            Integer flag
+            Integer flag,
+            Integer claimStatus
     ) {
         Page<JobWorkOrderDTO> page = jobWorkOrderMapper.selectWorkOrderListByCondition(
                 new Page<>(currentPage, pageSize),
@@ -100,7 +102,8 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
                 categoryId,
                 startDate,
                 endDate,
-                flag
+                flag,
+                claimStatus
         );
 
         return Result.ok(page);

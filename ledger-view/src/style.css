@@ -418,6 +418,11 @@ ul {
   width: 220px;
 }
 
+/* 短字段（床号、款式编号、状态这类）收窄一档，好把筛选挤进一行 */
+.filter-bar > .filter-narrow {
+  width: 150px;
+}
+
 .filter-bar > .filter-date {
   width: 150px;
 }
@@ -904,6 +909,7 @@ ul {
   .filter-bar > .el-select,
   .filter-bar > .el-date-editor,
   .filter-bar > .filter-wide,
+  .filter-bar > .filter-narrow,
   .filter-bar > .filter-date {
     width: 100%;
   }

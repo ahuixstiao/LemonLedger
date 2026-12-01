@@ -51,3 +51,13 @@
 - 前端 `WorkOrderTable.vue` 底部改为五项（桌面 `.front-summary`、手机 `.m-summary` 共用同一组 `summaryItems`），`JobWorkOrder.vue` 列表返回后并行拉一次合计；没拿到合计时退回本页合计兜底。
 
 验证：`GET /api/emp/workOrder/summary?startDate=2026-11-02&endDate=2026-12-01&flag=0` 与页面显示一致；桌面 1440、手机 390 均正常（手机自动换行成三行）。
+
+## 47. 认领工单加「认领状态」筛选（2026-12-01）
+
+需求：认领工单页给认领状态加个筛选。
+
+- 选项：全部状态 / 未认领（压花、刮胶都没领）/ 认领中（领过但没满）/ 已认满（两道都够数）；按新规范属于状态类下拉，所以**不加** `filterable`。
+- 后端：`JobWorkOrderMapper.xml` 的 `workOrderCondition` 里加 `claimStatus` 条件（1 = `claimed_emboss = 0 and claimed_glue = 0`；2 = `least(...) < quantity and (emboss > 0 or glue > 0)`；3 = `least(...) >= quantity`），列表与底部合计共用，`GET /emp/workOrder` 和 `/summary` 都接 `claimStatus`。
+- 前端：`JobWorkOrder.vue` 增加 `data.claimStatus`（默认空=全部）、筛选字段（放在日期之前）、请求与合计都带上；`CommonFilterBar` 新增 `narrow` 字段选项（150px），床号/款式编号/认领状态用它把七项筛选挤进一行。
+
+验证（2026-11-02 ~ 2026-12-01）：全部 368 单 / 190,051 件；未认领 139 / 65,957；认领中 35 / 15,894；已认满 194 / 108,200，三档相加与「全部」完全吻合；UI 选「已认满」后 194 条、每行状态都是已认满、底部合计同步为 108,200/0。移动端 390 宽无横向溢出。

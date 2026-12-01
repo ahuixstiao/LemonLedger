@@ -9,7 +9,8 @@ export function queryWorkOrderSummary(
   categoryId,
   startDate,
   endDate,
-  flag = 0
+  flag = 0,
+  claimStatus
 ) {
   return request({
     url: '/emp/workOrder/summary',
@@ -20,7 +21,8 @@ export function queryWorkOrderSummary(
       styleNumber,
       categoryId,
       ...normalizeDateRangeParams(startDate, endDate),
-      flag
+      flag,
+      claimStatus
     }
   })
 }
@@ -35,7 +37,8 @@ export function queryWorkOrderList(
   endDate,
   currentPage,
   pageSize,
-  flag = 0
+  flag = 0,
+  claimStatus
 ) {
   return request({
     url: '/emp/workOrder',
@@ -48,7 +51,8 @@ export function queryWorkOrderList(
       ...normalizeDateRangeParams(startDate, endDate),
       currentPage,
       pageSize,
-      flag
+      flag,
+      claimStatus
     }
   })
 }

@@ -195,6 +195,14 @@ import { useDialogShortcuts } from '../../base/dialogShortcuts.js'
 import { newSubmitKey } from '../../base/submitKey.js'
 import { recentDateRange } from '../../base/dateRange.js'
 
+// 认领状态筛选：全部 / 未认领（两道都没领）/ 认领中 / 已认满（两道都够数）
+const claimStatusOptions = [
+  { label: '全部状态', value: '' },
+  { label: '未认领', value: 1 },
+  { label: '认领中', value: 2 },
+  { label: '已认满', value: 3 }
+]
+
 // 默认看最近 30 天，避免当天没有待认领工单时整页空白
 const defaultDateRange = recentDateRange(30)
 
@@ -233,6 +241,8 @@ const data = reactive({
   endDate: defaultDateRange.endDate,
   styleNumber: '',
   categoryId: '',
+  // 认领状态：'' 全部 / 1 未认领 / 2 认领中 / 3 已认满
+  claimStatus: '',
   currentPage: 1,
   pageSize: 10,
   total: 0,
@@ -248,6 +258,7 @@ const workOrderFilterInitialValue = {
   number: '',
   styleNumber: '',
   categoryId: '',
+  claimStatus: '',
   startDate: defaultDateRange.startDate,
   endDate: defaultDateRange.endDate
 }
@@ -258,6 +269,7 @@ const workOrderFilters = computed({
     number: data.number,
     styleNumber: data.styleNumber,
     categoryId: data.categoryId,
+    claimStatus: data.claimStatus,
     startDate: data.startDate,
     endDate: data.endDate
   }),
@@ -266,6 +278,7 @@ const workOrderFilters = computed({
     data.number = value.number ?? ''
     data.styleNumber = value.styleNumber ?? ''
     data.categoryId = value.categoryId ?? ''
+    data.claimStatus = value.claimStatus ?? ''
     data.startDate = value.startDate ?? ''
     data.endDate = value.endDate ?? ''
   }
@@ -294,13 +307,15 @@ const workOrderFilterFields = computed(() => [
     key: 'number',
     type: 'input',
     placeholder: '床号',
-    clearable: true
+    clearable: true,
+    narrow: true
   },
   {
     key: 'styleNumber',
     type: 'input',
     placeholder: '款式编号',
-    clearable: true
+    clearable: true,
+    narrow: true
   },
   {
     key: 'categoryId',
@@ -310,6 +325,16 @@ const workOrderFilterFields = computed(() => [
     options: data.categoryList,
     optionLabel: 'category',
     optionValue: 'id'
+  },
+  {
+    key: 'claimStatus',
+    type: 'select',
+    placeholder: '认领状态',
+    clearable: true,
+    narrow: true,
+    options: claimStatusOptions,
+    optionLabel: 'label',
+    optionValue: 'value'
   },
   {
     type: 'date-range',
@@ -378,7 +403,9 @@ const fetchWorkOrderList = async () => {
     data.startDate,
     data.endDate,
     data.currentPage,
-    data.pageSize
+    data.pageSize,
+    0,
+    data.claimStatus || undefined
   )
 
   if (res.status !== 200) {
@@ -404,7 +431,9 @@ const fetchWorkOrderSummary = async () => {
     data.styleNumber,
     data.categoryId,
     data.startDate,
-    data.endDate
+    data.endDate,
+    0,
+    data.claimStatus || undefined
   )
 
   data.summary = res?.status === 200 ? res.data : null

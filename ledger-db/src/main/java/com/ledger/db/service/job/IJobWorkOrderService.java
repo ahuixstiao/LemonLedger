@@ -26,7 +26,8 @@ public interface IJobWorkOrderService extends IService<JobWorkOrder> {
             String endDate,
             Integer currentPage,
             Integer pageSize,
-            Integer flag
+            Integer flag,
+            Integer claimStatus
     );
 
     /**
@@ -39,7 +40,8 @@ public interface IJobWorkOrderService extends IService<JobWorkOrder> {
             Integer categoryId,
             String startDate,
             String endDate,
-            Integer flag
+            Integer flag,
+            Integer claimStatus
     );
 
     /**

@@ -28,7 +28,8 @@ public interface JobWorkOrderMapper extends BaseMapper<JobWorkOrder> {
             @Param("categoryId") Integer categoryId,
             @Param("startDate") String startDate,
             @Param("endDate") String endDate,
-            @Param("flag") Integer flag
+            @Param("flag") Integer flag,
+            @Param("claimStatus") Integer claimStatus
     );
 
     JobWorkOrderSummaryDTO selectWorkOrderSummary(
@@ -38,7 +39,8 @@ public interface JobWorkOrderMapper extends BaseMapper<JobWorkOrder> {
             @Param("categoryId") Integer categoryId,
             @Param("startDate") String startDate,
             @Param("endDate") String endDate,
-            @Param("flag") Integer flag
+            @Param("flag") Integer flag,
+            @Param("claimStatus") Integer claimStatus
     );
 
     /**

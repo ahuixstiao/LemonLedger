@@ -41,11 +41,12 @@ public class EmpJobWorkOrderController {
             @RequestParam(required = false) String endDate,
             @RequestParam(required = false, defaultValue = "1") Integer currentPage,
             @RequestParam(required = false, defaultValue = "10") Integer pageSize,
-            @RequestParam(required = false, defaultValue = "0") Integer flag
+            @RequestParam(required = false, defaultValue = "0") Integer flag,
+            @RequestParam(required = false) Integer claimStatus
     ) {
         return jobWorkOrderService.queryWorkOrderListByCondition(
                 factoryId, number, styleNumber, categoryId,
-                startDate, endDate, currentPage, pageSize, flag
+                startDate, endDate, currentPage, pageSize, flag, claimStatus
         );
     }
 
@@ -60,10 +61,11 @@ public class EmpJobWorkOrderController {
             @RequestParam(required = false) Integer categoryId,
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate,
-            @RequestParam(required = false, defaultValue = "0") Integer flag
+            @RequestParam(required = false, defaultValue = "0") Integer flag,
+            @RequestParam(required = false) Integer claimStatus
     ) {
         return jobWorkOrderService.queryWorkOrderSummary(
-                factoryId, number, styleNumber, categoryId, startDate, endDate, flag
+                factoryId, number, styleNumber, categoryId, startDate, endDate, flag, claimStatus
         );
     }
 
