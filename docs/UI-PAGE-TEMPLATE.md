@@ -67,6 +67,8 @@
 </template>
 ```
 
+前台列表里的「工作类型」统一用 `view/Home/HomeComponent/CategoryTag.vue`（`:name="row.category"`），按工种名固定配色，不要退回 `el-tag type="info"` 的灰底样式。
+
 页面级样式基本不用写：`.admin-page / .admin-page-head / .filter-card / .filter-bar / .table-card / .pager-row / .entity-cell / .status-pill / .money / .num / .muted / .dialog-hotkey-hint` 都在 `src/style.css`。确实要加，只写这个页面独有的（如 `.sync-range`），并放在 `<style scoped>` 里。
 
 ## 二、前台页面骨架

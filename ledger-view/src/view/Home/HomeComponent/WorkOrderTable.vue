@@ -11,7 +11,7 @@
           <p class="m-item__sub">
             <span>床号 {{ row.number }}</span>
             <span>款式 {{ row.styleNumber }}</span>
-            <el-tag size="small" effect="plain" type="info">{{ row.category }}</el-tag>
+            <CategoryTag :name="row.category" :id="row.categoryId" />
           </p>
           <div class="m-item__foot">
             <span class="num">{{ formatNumber(row.quantity) }} 件</span>
@@ -79,7 +79,7 @@
       <el-table-column prop="styleNumber" label="款式编号" align="center" min-width="112" sortable show-overflow-tooltip />
       <el-table-column prop="category" label="工作类型" align="center" min-width="92" sortable show-overflow-tooltip>
         <template #default="scope">
-          <el-tag size="small" effect="plain" type="info">{{ scope.row.category }}</el-tag>
+          <CategoryTag :name="scope.row.category" :id="scope.row.categoryId" />
         </template>
       </el-table-column>
       <el-table-column prop="quantity" label="数量" align="center" min-width="76">
@@ -148,6 +148,7 @@
 <script setup>
 import { computed } from 'vue'
 import { formatDate, formatMoney, formatNumber } from '../../Admin/adminShared.js'
+import CategoryTag from './CategoryTag.vue'
 
 const props = defineProps({
   tableData: { type: Array, default: () => [] },
