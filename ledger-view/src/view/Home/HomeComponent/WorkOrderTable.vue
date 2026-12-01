@@ -40,13 +40,11 @@
         <p v-if="!tableData.length" class="m-empty">{{ emptyText }}</p>
       </div>
 
-      <div v-if="tableData.length" class="m-summary">
-        <span>本页合计</span>
-        <span>
-          <strong>{{ formatNumber(totalQuantity) }}</strong> 件 ·
-          压花 <strong>{{ formatNumber(totalEmboss) }}</strong> ·
-          刮胶 <strong>{{ formatNumber(totalGlue) }}</strong> ·
-          剩 <strong>{{ formatNumber(totalRemain) }}</strong>
+      <div v-if="tableData.length" class="m-summary summary-grid">
+        <span class="summary-grid__label">合计</span>
+        <span v-for="item in summaryItems" :key="item.label" class="summary-grid__item">
+          <em>{{ item.label }}</em>
+          <strong>{{ formatNumber(item.value) }}{{ item.unit }}</strong>
         </span>
       </div>
     </template>
@@ -121,13 +119,11 @@
       </el-table-column>
       </el-table>
 
-      <div v-if="tableData.length" class="front-summary">
-        <span>本页合计</span>
-        <span>
-          <strong>{{ formatNumber(totalQuantity) }}</strong> 件 ·
-          压花 <strong>{{ formatNumber(totalEmboss) }}</strong> ·
-          刮胶 <strong>{{ formatNumber(totalGlue) }}</strong> ·
-          剩 <strong>{{ formatNumber(totalRemain) }}</strong>
+      <div v-if="tableData.length" class="front-summary summary-grid">
+        <span class="summary-grid__label">合计</span>
+        <span v-for="item in summaryItems" :key="item.label" class="summary-grid__item">
+          <em>{{ item.label }}</em>
+          <strong>{{ formatNumber(item.value) }}{{ item.unit }}</strong>
         </span>
       </div>
     </template>
@@ -159,6 +155,8 @@ const props = defineProps({
   currentPage: { type: Number, default: 1 },
   pageSize: { type: Number, default: 10 },
   mobile: { type: Boolean, default: false },
+  // 后端按当前筛选条件算好的合计（不受分页影响）
+  summary: { type: Object, default: null },
   emptyText: { type: String, default: "还没有记录" }
 })
 
@@ -167,10 +165,25 @@ defineEmits(['claim', 'edit', 'delete', 'query', 'update:currentPage', 'update:p
 const sumBy = prop =>
   props.tableData.reduce((sum, row) => sum + (Number(row[prop]) || 0), 0)
 
-const totalQuantity = computed(() => sumBy('quantity'))
-const totalEmboss = computed(() => sumBy('claimedEmboss'))
-const totalGlue = computed(() => sumBy('claimedGlue'))
-const totalRemain = computed(() => sumBy('remainQuantity'))
+const pick = (key, fallback) => {
+  const value = props.summary && props.summary[key]
+  return typeof value === 'number' ? value : fallback
+}
+
+const totalQuantity = computed(() => pick('totalQuantity', sumBy('quantity')))
+const totalEmboss = computed(() => pick('totalEmboss', sumBy('claimedEmboss')))
+const totalGlue = computed(() => pick('totalGlue', sumBy('claimedGlue')))
+const totalClaimed = computed(() => pick('totalClaimed', sumBy('claimedQuantity')))
+const totalRemain = computed(() => pick('totalRemain', sumBy('remainQuantity')))
+
+// 底部合计：工单总数、已领总数、压花领取、刮胶领取、剩余
+const summaryItems = computed(() => [
+  { label: '工单总数', value: totalQuantity.value, unit: ' 件' },
+  { label: '已领总数', value: totalClaimed.value, unit: ' 件' },
+  { label: '压花领取', value: totalEmboss.value, unit: ' 件' },
+  { label: '刮胶领取', value: totalGlue.value, unit: ' 件' },
+  { label: '剩余总数', value: totalRemain.value, unit: ' 件' }
+])
 </script>
 
 <style scoped>
@@ -192,5 +205,42 @@ const totalRemain = computed(() => sumBy('remainQuantity'))
   text-align: center;
   font-size: 13px;
   color: var(--admin-text-muted);
+}
+
+/* 底部合计：工单总数 / 已领 / 压花 / 刮胶 / 剩余 */
+.summary-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
+}
+
+.summary-grid__label {
+  color: var(--admin-text-muted);
+}
+
+.summary-grid__item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.summary-grid__item em {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--admin-text-muted);
+}
+
+.summary-grid__item strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--admin-text);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 768px) {
+  .summary-grid {
+    gap: 6px 14px;
+  }
 }
 </style>

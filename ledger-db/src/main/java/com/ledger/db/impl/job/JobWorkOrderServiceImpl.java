@@ -11,6 +11,7 @@ import com.ledger.db.entity.Job;
 import com.ledger.db.entity.JobWorkOrder;
 import com.ledger.db.entity.dto.JobWorkOrderDTO;
 import com.ledger.db.entity.dto.JobWorkOrderProgressDTO;
+import com.ledger.db.entity.dto.JobWorkOrderSummaryDTO;
 import com.ledger.db.impl.LedgerServiceImpl;
 import com.ledger.db.mapper.JobMapper;
 import com.ledger.db.mapper.JobWorkOrderMapper;
@@ -43,6 +44,26 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
     private final IEmployeeService employeeService;
 
     private final IBatchService batchService;
+
+    /**
+     * 按条件统计工单合计，供列表底部展示（不分页，覆盖整个筛选结果）。
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public Result<Object> queryWorkOrderSummary(
+            Integer factoryId,
+            String number,
+            String styleNumber,
+            Integer categoryId,
+            String startDate,
+            String endDate,
+            Integer flag
+    ) {
+        JobWorkOrderSummaryDTO summary = jobWorkOrderMapper.selectWorkOrderSummary(
+                factoryId, number, styleNumber, categoryId, startDate, endDate, flag
+        );
+        return Result.ok(summary == null ? new JobWorkOrderSummaryDTO() : summary);
+    }
 
     /**
      * 按条件分页查询工单列表。

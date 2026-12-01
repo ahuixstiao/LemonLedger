@@ -30,6 +30,19 @@ public interface IJobWorkOrderService extends IService<JobWorkOrder> {
     );
 
     /**
+     * 按条件统计工单合计（不受分页影响）
+     */
+    Result<Object> queryWorkOrderSummary(
+            Integer factoryId,
+            String number,
+            String styleNumber,
+            Integer categoryId,
+            String startDate,
+            String endDate,
+            Integer flag
+    );
+
+    /**
      * 保存工单
      */
     Result<Object> saveWorkOrder(JobWorkOrder workOrder);

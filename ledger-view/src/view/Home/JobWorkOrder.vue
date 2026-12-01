@@ -32,6 +32,7 @@
           :page-size="data.pageSize"
           :mobile="data.isNarrow"
           :empty-text="tableEmptyText"
+          :summary="data.summary"
           @update:currentPage="val => (data.currentPage = val)"
           @update:pageSize="val => (data.pageSize = val)"
           @query="fetchWorkOrderList"
@@ -177,6 +178,7 @@ import {
   claimWorkOrder,
   deleteWorkOrder,
   queryWorkOrderList,
+  queryWorkOrderSummary,
   queryWorkOrderProgress,
   saveWorkOrder,
   updateWorkOrder,
@@ -217,6 +219,8 @@ onBeforeUnmount(() => {
 
 const data = reactive({
   tableData: [],
+  // 底部合计（后端按筛选条件统计，不受分页影响）
+  summary: null,
   factoryList: [],
   categoryList: [],
   employeeList: [],
@@ -377,14 +381,33 @@ const fetchWorkOrderList = async () => {
     data.pageSize
   )
 
-  if (res.status === 200) {
-    data.tableData = res?.data?.records || []
-    data.total = res?.data?.total || 0
-  } else {
+  if (res.status !== 200) {
     data.tableData = []
     data.total = 0
+    data.summary = null
     ElMessage.error(res.message)
+    return
   }
+
+  data.tableData = res?.data?.records || []
+  data.total = res?.data?.total || 0
+  fetchWorkOrderSummary()
+}
+
+/**
+ * 拉底部合计：工单总数、已领总数、压花领取、刮胶领取、剩余总数。
+ */
+const fetchWorkOrderSummary = async () => {
+  const { data: res } = await queryWorkOrderSummary(
+    data.factoryId,
+    data.number,
+    data.styleNumber,
+    data.categoryId,
+    data.startDate,
+    data.endDate
+  )
+
+  data.summary = res?.status === 200 ? res.data : null
 }
 
 /**

@@ -50,6 +50,24 @@ public class EmpJobWorkOrderController {
     }
 
     /**
+     * 统计当前筛选条件下的工单合计（工单总数、已领、压花、刮胶、剩余）
+     */
+    @GetMapping("/summary")
+    public Result<Object> queryWorkOrderSummary(
+            @RequestParam(required = false) Integer factoryId,
+            @RequestParam(required = false) String number,
+            @RequestParam(required = false) String styleNumber,
+            @RequestParam(required = false) Integer categoryId,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate,
+            @RequestParam(required = false, defaultValue = "0") Integer flag
+    ) {
+        return jobWorkOrderService.queryWorkOrderSummary(
+                factoryId, number, styleNumber, categoryId, startDate, endDate, flag
+        );
+    }
+
+    /**
      * 新增工单
      */
     @PostMapping

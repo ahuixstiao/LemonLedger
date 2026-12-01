@@ -1,6 +1,30 @@
 import { request } from '../base/request.js'
 import { normalizeDateRangeParams } from './dateParam.js'
 
+// 按条件统计工单合计（工单总数 / 已领 / 压花 / 刮胶 / 剩余）
+export function queryWorkOrderSummary(
+  factoryId,
+  number,
+  styleNumber,
+  categoryId,
+  startDate,
+  endDate,
+  flag = 0
+) {
+  return request({
+    url: '/emp/workOrder/summary',
+    method: 'get',
+    params: {
+      factoryId,
+      number,
+      styleNumber,
+      categoryId,
+      ...normalizeDateRangeParams(startDate, endDate),
+      flag
+    }
+  })
+}
+
 // 按条件查询工单列表
 export function queryWorkOrderList(
   factoryId,

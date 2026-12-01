@@ -38,3 +38,16 @@
 
 ### 部署
 - 纯前端改动：`npm run build` 后由 nginx 直接生效，未重建镜像（当前镜像仍为 2.29）。
+
+## 46. 认领工单底部改为五项合计（2026-12-01）
+
+需求：底部统计要显示「工单总数、已领总数、压花领取总数、刮胶领取总数、剩余总数」。
+
+- 原来底部是前端按**当前页**算的四项（件数/压花/刮胶/剩），翻页就变，且不含「已领」。
+- 新增后端统计：`JobWorkOrderMapper.selectWorkOrderSummary`（把筛选条件抽成 `<sql id="workOrderCondition">`，列表与合计共用，避免口径跑偏），
+  `GET /emp/workOrder/summary` 返回 `orderCount / totalQuantity / totalEmboss / totalGlue / totalClaimed / totalRemain`。
+- 「已领」沿用列表里每行的口径：`least(claimed_emboss, claimed_glue)`——一床要压花、刮胶两道都领过才算这一件做完了，直接相加会得到 2 倍数量；
+  `totalRemain = Σ(quantity - least(...))`，所以 `工单总数 - 已领总数 = 剩余总数` 恒成立（实测 190,051 - 97,963 = 92,088）。
+- 前端 `WorkOrderTable.vue` 底部改为五项（桌面 `.front-summary`、手机 `.m-summary` 共用同一组 `summaryItems`），`JobWorkOrder.vue` 列表返回后并行拉一次合计；没拿到合计时退回本页合计兜底。
+
+验证：`GET /api/emp/workOrder/summary?startDate=2026-11-02&endDate=2026-12-01&flag=0` 与页面显示一致；桌面 1440、手机 390 均正常（手机自动换行成三行）。
