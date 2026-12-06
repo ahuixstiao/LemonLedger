@@ -72,3 +72,19 @@
 - `docs/UI-PAGE-TEMPLATE.md` 补一条：前台列表的工作类型统一用 CategoryTag，不要退回灰底 el-tag。
 
 验证：工单总览里小花为蓝灰、机头为橙，两者底色 `rgb(234,239,244)` / `rgb(253,241,230)`，同屏可区分。
+
+## 49. 新增「模具费用」：单开表 + 结算/导出带上 + 模具图片（2026-12-06）
+
+需求：成衣厂开模（压花板等）的费用单开一张表记，按厂 + 开模日期记账；开了模没做货也要向厂方收（厂方先垫付）；账单结算与 Excel 导出时把模具费一起带上；表里加图片字段存模具图片，方便后台查看做了哪些模具。
+
+- 迁移：`deploy/migrate-0.0.9-mold-fee.sql`——新建 `factory_mold_fee`（factory_id / mold_name / style_number / fee decimal(12,2) / mold_date / status 0未结1已结 / image_path，含 factory_id+flag 与 mold_date 索引），`factory_bill_settlement_item` 加 `fee_type`（0 计件、1 模具费）/ `mold_fee_id` / `mold_date` 三列。
+- 后端：
+  - 新增 `FactoryMoldFee` 实体、`FactoryMoldFeeDto`（fee 用 BigDecimal，列表接口直接返回原始 DECIMAL，前端 formatMoney 做千分位；之前 MySQL `format()` 会给 ≥1000 的金额加逗号，前端 `Number("1,200.00")=NaN` 显示成「—」）、`FactoryMoldFeeMapper`、`IFactoryMoldFeeService` / `FactoryMoldFeeServiceImpl`、`AdminMoldFeeController`（`GET/POST/PUT/DELETE /admin/moldFee` + 图片三接口 `POST/DELETE /{id}/image`、`GET /imageView/**`，图片存 `../lemonLedgerImages/moldFee/<id>/`）。
+  - 已结算保护：status=1 时修改/删除报「已结算的模具费不能修改/删除，请先作废对应结算单」；删除时同步清图片。
+  - 结算联动：`FactoryBillSettlementServiceImpl`——`snapshotOnExport` 把未结算模具费写进结算明细（number=「模具费」、category=模具名称、amount=fee、fee_type=1），`total_amount` 含模具费（`bill_count` 仍只数账单）；`settle()` 结清时 `markPaidByIds` 把模具费置 1；`voidSettlement()` 作废先回 0 再删。
+  - 导出：首次导出（`FactoryBillController.excel/{factoryId}`）与按快照重导（`AdminSettlementController.excel/{id}`）尾部统一为「账单行 → 空行 → 账单总计 → 空行 → 空行 → 模具费行（床号列写「模具费」、款式编号、类型=模具名称、账单=金额、日期=开模日期）」；只导出模具费、区间无账单时快照厂名从 factory 表回退取，不再落「成衣厂」占位。
+  - `SaTokenConfig` 排除 `/admin/moldFee/imageView/**`（img 标签不带 token）。
+- 前端：
+  - 新增 `MoldFee.vue`（照 FactoryPieceRate 骨架：页头 + 筛选卡「成衣厂/开模日期起止/结算状态」+ 表格 + 分页贴底），列：厂名/模具名称（单行省略）/款式编号/费用（¥ 千分位）/开模日期/模具图片（传图/换图/删图 + 预览）/结算状态 tag/创建日期/状态/操作；弹窗表单（厂必选、模具名称、款式编号、费用、开模日期禁未来、备注）。
+  - 路由 `/admin/moldFeeList`，菜单「账单与统计」组「账单结算」后加「模具费用」。
+- 验证：后端全链 curl 通过（未登录 401、增删改查、图片上传后无 token 可看图、删图清文件、导出布局、快照、结清联动、已结算拒改拒删、作废回退）；前端截图复核通过（金额单行 ¥ 千分位、创建日期完整、状态标签完整、风格与后台一致）。部署镜像 2.30。

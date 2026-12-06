@@ -29,7 +29,9 @@ public class SaTokenConfig implements WebMvcConfigurer {
                         "/admin/auth/login",
                         // 样板图片是公开资源：前台工单页与压花图片页直接引图，
                         // 浏览器 img 标签不携带 token，这里放行读取接口。
-                        "/admin/factoryStyle/imageView/**"
+                        "/admin/factoryStyle/imageView/**",
+                        // 模具图片同理：后台列表里的缩略图走 img 标签，不带 token。
+                        "/admin/moldFee/imageView/**"
                 );
     }
 }

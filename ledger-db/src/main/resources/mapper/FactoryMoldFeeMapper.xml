@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ledger.db.mapper.FactoryMoldFeeMapper">
+
+    <!-- 按条件分页查询模具费，带成衣厂名称 -->
+    <select id="selectMoldFeeListByCondition" resultType="factoryMoldFeeDto">
+        select
+        mf.id,
+        mf.factory_id,
+        factory.factory_name,
+        mf.mold_name,
+        mf.style_number,
+        mf.fee,
+        mf.mold_date,
+        mf.status,
+        mf.image_path,
+        mf.created_date,
+        mf.updated_date,
+        mf.flag,
+        mf.remark
+        from factory_mold_fee mf
+        left join factory on mf.factory_id = factory.id and factory.flag = 0
+        where mf.flag = #{flag}
+        <if test="factoryId != null and factoryId != ''">
+            and mf.factory_id = #{factoryId}
+        </if>
+        <if test="startDate != null and startDate != ''">
+            and mf.mold_date &gt;= #{startDate}
+        </if>
+        <if test="endDate != null and endDate != ''">
+            and mf.mold_date &lt;= #{endDate}
+        </if>
+        <if test="status != null and status != ''">
+            and mf.status = #{status}
+        </if>
+        order by mf.mold_date desc, mf.id desc
+    </select>
+
+</mapper>

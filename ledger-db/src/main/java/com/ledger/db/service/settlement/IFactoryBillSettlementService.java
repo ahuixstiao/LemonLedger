@@ -3,6 +3,7 @@ package com.ledger.db.service.settlement;
 import com.ledger.common.result.Result;
 import com.ledger.db.entity.FactoryBillSettlement;
 import com.ledger.db.entity.FactoryBillSettlementItem;
+import com.ledger.db.entity.FactoryMoldFee;
 import com.ledger.db.entity.dto.FactoryBillDto;
 
 import java.math.BigDecimal;
@@ -28,13 +29,15 @@ public interface IFactoryBillSettlementService {
      * @param startDate   导出起始日期，可为空
      * @param endDate     导出截止日期，可为空
      * @param rows        本次导出的账单行（不含总计行）
+     * @param moldFees    本次导出的模具费行（区间内未结算），可为空
      * @return 结算单
      */
     FactoryBillSettlement snapshotOnExport(Integer factoryId,
                                            String factoryName,
                                            LocalDate startDate,
                                            LocalDate endDate,
-                                           List<FactoryBillDto> rows);
+                                           List<FactoryBillDto> rows,
+                                           List<FactoryMoldFee> moldFees);
 
     /**
      * 结算单分页列表。

@@ -10,8 +10,12 @@ import com.ledger.common.result.Result;
 import com.ledger.common.util.BillFileNameUtil;
 import com.ledger.common.util.MoneyUtil;
 import com.ledger.db.entity.FactoryBill;
+import com.ledger.db.entity.Factory;
+import com.ledger.db.entity.FactoryMoldFee;
 import com.ledger.db.entity.dto.FactoryBillDto;
 import com.ledger.db.service.factory.IFactoryBillService;
+import com.ledger.db.service.factory.IFactoryMoldFeeService;
+import com.ledger.db.service.factory.IFactoryService;
 import com.ledger.db.service.settlement.IFactoryBillSettlementService;
 
 import lombok.RequiredArgsConstructor;
@@ -52,6 +56,10 @@ public class FactoryBillController {
     private final IFactoryBillService factoryBillService;
 
     private final IFactoryBillSettlementService factoryBillSettlementService;
+
+    private final IFactoryMoldFeeService moldFeeService;
+
+    private final IFactoryService factoryService;
 
     /**
      * 按条件查询成衣厂账单列表  如果不传递参数则默认查询全部成衣厂账单列表
@@ -141,14 +149,32 @@ public class FactoryBillController {
                 parsedSortOrders
         );
 
+        // 同一区间内还没结算的模具费，跟着账单一起导出、一起落快照
+        LocalDate parsedStartDate = parseOptionalDate(startDate);
+        LocalDate parsedEndDate = parseOptionalDate(endDate);
+        List<FactoryMoldFee> moldFees = moldFeeService.queryUnsettledByFactory(
+                parsedFactoryId, parsedStartDate, parsedEndDate);
+
+        // 厂名优先从账单行取；当天没有账单时（只导出模具费）去成衣厂表补
+        String factoryName = queryResult.stream()
+                .map(FactoryBillDto::getFactoryName)
+                .filter(name -> hasText(name))
+                .findFirst()
+                .orElse(null);
+        if (!hasText(factoryName)) {
+            Factory factory = factoryService.getById(parsedFactoryId);
+            factoryName = factory != null && hasText(factory.getFactoryName()) ? factory.getFactoryName() : "成衣厂";
+        }
+
         // 导出即落一条结算单快照：以后要知道这一批结没结清，看结算单列表就行
         try {
             factoryBillSettlementService.snapshotOnExport(
                     parsedFactoryId,
-                    queryResult.stream().map(FactoryBillDto::getFactoryName).filter(name -> hasText(name)).findFirst().orElse("成衣厂"),
-                    parseOptionalDate(startDate),
-                    parseOptionalDate(endDate),
-                    new ArrayList<>(queryResult));
+                    factoryName,
+                    parsedStartDate,
+                    parsedEndDate,
+                    new ArrayList<>(queryResult),
+                    moldFees);
         } catch (Exception exception) {
             // 快照失败不该让导出也失败，记日志继续导出
             log.error("生成账单结算单快照失败，工厂ID: {}", parsedFactoryId, exception);
@@ -158,12 +184,7 @@ public class FactoryBillController {
         List<FactoryBillDto> list = new ArrayList<>(queryResult);
 
         // 文件名要在追加统计行之前取，否则第一行会被空行/总计行占掉
-        String factoryName = queryResult.stream()
-                .map(FactoryBillDto::getFactoryName)
-                .filter(name -> hasText(name))
-                .findFirst()
-                .orElse("成衣厂");
-        String fileName = BillFileNameUtil.build(factoryName, parseOptionalDate(startDate), parseOptionalDate(endDate));
+        String fileName = BillFileNameUtil.build(factoryName, parsedStartDate, parsedEndDate);
 
         // 获取总计：BigDecimal 相加，不能用 double（二进制浮点会让总计出现 1234.5599999999999 这种尾巴）
         BigDecimal totalAmount = MoneyUtil.sumBy(list, FactoryBillDto::getBill);
@@ -176,6 +197,22 @@ public class FactoryBillController {
         list.add(new FactoryBillDto());
         // 将总计行添加到列表末尾
         list.add(summaryRow);
+
+        // 模具费放在最后方，与账单隔开两行（空行 + 空行）
+        if (!moldFees.isEmpty()) {
+            list.add(new FactoryBillDto());
+            list.add(new FactoryBillDto());
+            for (FactoryMoldFee moldFee : moldFees) {
+                FactoryBillDto moldFeeRow = new FactoryBillDto();
+                moldFeeRow.setFactoryName(factoryName);
+                moldFeeRow.setNumber(FactoryMoldFee.ROW_LABEL);
+                moldFeeRow.setStyleNumber(moldFee.getStyleNumber());
+                moldFeeRow.setCategory(moldFee.getMoldName());
+                moldFeeRow.setBill(moldFee.getFee());
+                moldFeeRow.setCreatedDate(moldFee.getMoldDate());
+                list.add(moldFeeRow);
+            }
+        }
 
         // 文件名必须是纯 ASCII 才能放进 filename=：中文名直接塞进这个参数时，
         // Tomcat 会丢掉整个 Content-Disposition 头，浏览器只能退回默认名，

@@ -87,6 +87,7 @@ import {
   OfficeBuilding,
   Operation,
   PriceTag,
+  Suitcase,
   SwitchButton,
   Tickets,
   TrendCharts,
@@ -114,7 +115,8 @@ const menuGroups = [
       { label: '毛利统计', path: '/admin/grossProfit', icon: TrendCharts },
       { label: '账单对账', path: '/admin/reconcile', icon: DataAnalysis },
       { label: '员工产能', path: '/admin/employeeRank', icon: Trophy },
-      { label: '账单结算', path: '/admin/settlement', icon: Money }
+      { label: '账单结算', path: '/admin/settlement', icon: Money },
+      { label: '模具费用', path: '/admin/moldFeeList', icon: Suitcase }
     ]
   },
   {

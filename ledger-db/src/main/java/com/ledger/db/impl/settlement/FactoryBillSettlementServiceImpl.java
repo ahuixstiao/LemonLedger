@@ -6,9 +6,11 @@ import com.ledger.common.exception.BizException;
 import com.ledger.common.result.Result;
 import com.ledger.db.entity.FactoryBillSettlement;
 import com.ledger.db.entity.FactoryBillSettlementItem;
+import com.ledger.db.entity.FactoryMoldFee;
 import com.ledger.db.entity.dto.FactoryBillDto;
 import com.ledger.db.mapper.FactoryBillSettlementItemMapper;
 import com.ledger.db.mapper.FactoryBillSettlementMapper;
+import com.ledger.db.service.factory.IFactoryMoldFeeService;
 import com.ledger.db.service.settlement.IFactoryBillSettlementService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,6 +22,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 /**
  * 成衣厂账单结算单实现。
@@ -31,8 +34,14 @@ import java.util.Objects;
 @RequiredArgsConstructor(onConstructor_ = {@Autowired})
 public class FactoryBillSettlementServiceImpl implements IFactoryBillSettlementService {
 
+    /** 快照明细费用类型：计件账单 */
+    private static final int FEE_TYPE_BILL = 0;
+    /** 快照明细费用类型：模具费 */
+    private static final int FEE_TYPE_MOLD = 1;
+
     private final FactoryBillSettlementMapper settlementMapper;
     private final FactoryBillSettlementItemMapper itemMapper;
+    private final IFactoryMoldFeeService moldFeeService;
 
     /** 导出账单时生成结算单快照：汇总金额件数，已有未结清单则刷新并重建明细。 */
     @Override
@@ -41,17 +50,22 @@ public class FactoryBillSettlementServiceImpl implements IFactoryBillSettlementS
                                                   String factoryName,
                                                   LocalDate startDate,
                                                   LocalDate endDate,
-                                                  List<FactoryBillDto> rows) {
+                                                  List<FactoryBillDto> rows,
+                                                  List<FactoryMoldFee> moldFees) {
         if (factoryId == null) {
             return null;
         }
         List<FactoryBillDto> bills = rows == null ? new ArrayList<>() : rows;
+        List<FactoryMoldFee> moldFeeRows = moldFees == null ? new ArrayList<>() : moldFees;
 
         BigDecimal totalAmount = BigDecimal.ZERO;
         int totalQuantity = 0;
         for (FactoryBillDto bill : bills) {
             totalAmount = totalAmount.add(Objects.requireNonNullElse(bill.getBill(), BigDecimal.ZERO));
             totalQuantity += Objects.requireNonNullElse(bill.getQuantity(), 0);
+        }
+        for (FactoryMoldFee moldFee : moldFeeRows) {
+            totalAmount = totalAmount.add(Objects.requireNonNullElse(moldFee.getFee(), BigDecimal.ZERO));
         }
 
         // 同一区间还没结清的那条，直接把金额和明细刷新掉，免得每点一次导出就多一条
@@ -102,6 +116,26 @@ public class FactoryBillSettlementServiceImpl implements IFactoryBillSettlementS
             item.setQuantity(Objects.requireNonNullElse(bill.getQuantity(), 0));
             item.setPrice(bill.getPrice());
             item.setAmount(bill.getBill());
+            item.setFeeType(FEE_TYPE_BILL);
+            item.setFlag(0);
+            item.setCreatedDate(LocalDate.now());
+            itemMapper.insert(item);
+        }
+
+        // 模具费也快照进明细，结清登记时据此把模具费置为已结算
+        for (FactoryMoldFee moldFee : moldFeeRows) {
+            FactoryBillSettlementItem item = new FactoryBillSettlementItem();
+            item.setSettlementId(settlement.getId().longValue());
+            item.setBillId(null);
+            item.setNumber(FactoryMoldFee.ROW_LABEL);
+            item.setStyleNumber(moldFee.getStyleNumber());
+            item.setCategory(moldFee.getMoldName());
+            item.setQuantity(0);
+            item.setPrice(null);
+            item.setAmount(moldFee.getFee());
+            item.setFeeType(FEE_TYPE_MOLD);
+            item.setMoldFeeId(moldFee.getId().longValue());
+            item.setMoldDate(moldFee.getMoldDate());
             item.setFlag(0);
             item.setCreatedDate(LocalDate.now());
             itemMapper.insert(item);
@@ -174,6 +208,11 @@ public class FactoryBillSettlementServiceImpl implements IFactoryBillSettlementS
                 ? FactoryBillSettlement.STATUS_UNPAID
                 : (paid.compareTo(total) >= 0 ? FactoryBillSettlement.STATUS_PAID : FactoryBillSettlement.STATUS_PARTIAL));
         settlementMapper.updateById(settlement);
+
+        // 结清时把快照里的模具费一并置为已结算
+        if (Objects.equals(settlement.getStatus(), FactoryBillSettlement.STATUS_PAID)) {
+            moldFeeService.markPaidByIds(queryMoldFeeIds(id), FactoryMoldFee.STATUS_PAID);
+        }
         return Result.ok(settlement);
     }
 
@@ -184,11 +223,25 @@ public class FactoryBillSettlementServiceImpl implements IFactoryBillSettlementS
         if (settlement == null || Objects.equals(settlement.getFlag(), 1)) {
             throw new BizException("结算单不存在或已作废");
         }
+        // 作废后模具费回到未结算，重新导出时会再次带上
+        moldFeeService.markPaidByIds(queryMoldFeeIds(id), FactoryMoldFee.STATUS_UNPAID);
         // @TableLogic 的逻辑删除字段不会被 updateById 写进 SET，必须走 deleteById 才会真正置 flag=1
         settlementMapper.deleteById(id);
         itemMapper.delete(new LambdaQueryWrapper<FactoryBillSettlementItem>()
                 .eq(FactoryBillSettlementItem::getSettlementId, id.longValue()));
         return Result.ok(null);
+    }
+
+    /** 取快照明细里的模具费ID集合（fee_type=1 且有关联ID）。 */
+    private List<Integer> queryMoldFeeIds(Integer settlementId) {
+        return itemMapper.selectList(new LambdaQueryWrapper<FactoryBillSettlementItem>()
+                        .eq(FactoryBillSettlementItem::getSettlementId, settlementId.longValue())
+                        .eq(FactoryBillSettlementItem::getFeeType, FEE_TYPE_MOLD)
+                        .isNotNull(FactoryBillSettlementItem::getMoldFeeId))
+                .stream()
+                .map(item -> item.getMoldFeeId().intValue())
+                .distinct()
+                .collect(Collectors.toList());
     }
 
     /** 按ID取未作废的结算单，不存在或已作废时返回 null。 */

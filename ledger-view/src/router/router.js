@@ -76,6 +76,14 @@ const routes = [
         }
       },
       {
+        path: 'moldFeeList',
+        component: () => import('../view/Admin/AdminComponent/MoldFee.vue'),
+        meta: {
+          title: '模具费用',
+          desc: '按成衣厂记录开模费用，结算和导出账单时自动带上；模具图片也在这里留档。'
+        }
+      },
+      {
         path: 'employeeRank',
         component: () => import('../view/Admin/AdminComponent/EmployeeRank.vue'),
         meta: {

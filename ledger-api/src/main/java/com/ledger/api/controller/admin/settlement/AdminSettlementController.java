@@ -112,22 +112,30 @@ public class AdminSettlementController {
         }
 
         List<FactoryBillSettlementItem> items = settlementService.getSettlementItems(settlementId);
-        List<FactoryBillDto> rows = new ArrayList<>();
+        List<FactoryBillDto> billRows = new ArrayList<>();
+        List<FactoryBillDto> moldFeeRows = new ArrayList<>();
         for (FactoryBillSettlementItem item : items) {
             FactoryBillDto row = new FactoryBillDto();
             row.setFactoryName(settlement.getFactoryName());
             row.setNumber(item.getNumber());
             row.setStyleNumber(item.getStyleNumber());
             row.setCategory(item.getCategory());
-            row.setQuantity(item.getQuantity());
-            row.setPrice(item.getPrice());
             row.setBill(item.getAmount());
-            rows.add(row);
+            if (item.getFeeType() != null && item.getFeeType() == 1) {
+                // 模具费行：日期列放开模日期，单价/数量留空
+                row.setCreatedDate(item.getMoldDate());
+                moldFeeRows.add(row);
+            } else {
+                row.setQuantity(item.getQuantity());
+                row.setPrice(item.getPrice());
+                row.setCreatedDate(item.getCreatedDate());
+                billRows.add(row);
+            }
         }
 
-        List<FactoryBillDto> list = new ArrayList<>(rows);
+        List<FactoryBillDto> list = new ArrayList<>(billRows);
         BigDecimal totalAmount = BigDecimal.ZERO;
-        for (FactoryBillDto row : rows) {
+        for (FactoryBillDto row : billRows) {
             if (row.getBill() != null) {
                 totalAmount = totalAmount.add(row.getBill());
             }
@@ -137,6 +145,13 @@ public class AdminSettlementController {
         summaryRow.setBill(totalAmount);
         list.add(new FactoryBillDto());
         list.add(summaryRow);
+
+        // 模具费行放在最后方，与账单隔开两行（与首次导出布局一致）
+        if (!moldFeeRows.isEmpty()) {
+            list.add(new FactoryBillDto());
+            list.add(new FactoryBillDto());
+            list.addAll(moldFeeRows);
+        }
 
         String factoryName = settlement.getFactoryName() == null || settlement.getFactoryName().isBlank()
                 ? "成衣厂" : settlement.getFactoryName();
