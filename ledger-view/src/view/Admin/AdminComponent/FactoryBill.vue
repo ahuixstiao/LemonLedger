@@ -474,12 +474,21 @@ const exportFactoryBillExcelHandle = async () => {
     order: statisticalBillRef.sortOrderMap?.[field] || 'asc'
   }))
 
-  const res = await exportFactoryBillExcel(
-    statisticalBillRef.factoryId,
-    statisticalBillRef.startDate,
-    statisticalBillRef.endDate,
-    sortConfigList
-  )
+  let res
+  try {
+    res = await exportFactoryBillExcel(
+      statisticalBillRef.factoryId,
+      statisticalBillRef.startDate,
+      statisticalBillRef.endDate,
+      sortConfigList
+    )
+  } catch (error) {
+    // 拦截器已经把后端给的提示弹出来了（例如「这个区间已经全部结清」），这里安静退出
+    if (!error?.__handled) {
+      ElMessage.error(error?.message || '导出失败')
+    }
+    return
+  }
 
   // 后端用 409 + JSON 说明「这个区间没东西可导」时不能再按文件保存
   const contentType = res.headers?.['content-type'] || res.headers?.['Content-Type'] || ''

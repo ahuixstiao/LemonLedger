@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { ElMessage } from 'element-plus'
 
 // 登录 token 的 localStorage 键名，与后端 sa-token.token-name 保持一致
 export const TOKEN_KEY = 'lemon-token'
@@ -60,7 +61,27 @@ http.interceptors.response.use(
     }
     return response
   },
-  error => Promise.reject(error)
+  async error => {
+    // 导出类接口是 responseType: 'blob'，后端用 409 + JSON 说明「为什么导不出来」时，
+    // 这里如果不解析，调用方只会拿到一个没人处理的 rejection，页面上没有任何提示。
+    const response = error?.response
+    const data = response?.data
+    const contentType = response?.headers?.['content-type'] || ''
+    if (data instanceof Blob && contentType.includes('application/json')) {
+      let message = '操作失败'
+      try {
+        const text = await data.text()
+        message = JSON.parse(text).message || message
+      } catch (parseError) {
+        // 不是合法 JSON 就沿用默认提示
+      }
+      ElMessage.error(message)
+      const handledError = new Error(message)
+      handledError.__handled = true
+      return Promise.reject(handledError)
+    }
+    return Promise.reject(error)
+  }
 )
 
 export function request(config) {
