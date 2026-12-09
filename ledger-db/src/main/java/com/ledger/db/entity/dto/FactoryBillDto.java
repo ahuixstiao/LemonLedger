@@ -102,6 +102,12 @@ public class FactoryBillDto implements Serializable {
     @ExcelProperty("日期")
     private LocalDate createdDate;
 
+    /**
+     * 结算状态 0未结清 1已结清
+     */
+    @ExcelIgnore
+    private Integer settlementStatus;
+
     @ExcelIgnore
     private Integer flag;
 

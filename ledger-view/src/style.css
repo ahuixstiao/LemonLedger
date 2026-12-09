@@ -559,6 +559,16 @@ ul {
   color: #d92d20;
 }
 
+.status-pill.is-settled {
+  background: #e7f8ef;
+  color: #0e9f6e;
+}
+
+.status-pill.is-unsettled {
+  background: #fef3e2;
+  color: #b26a00;
+}
+
 .readonly-text {
   color: var(--admin-text-muted);
   font-size: 12.5px;

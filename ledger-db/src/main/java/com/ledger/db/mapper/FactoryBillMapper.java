@@ -59,6 +59,7 @@ public interface FactoryBillMapper extends BaseMapper<FactoryBill> {
             @Param("styleNumber") String styleNumber,
             @Param("category") String category,
             @Param("flag") Integer flag,
+            @Param("settlementStatus") Integer settlementStatus,
             @Param("startDate") String startDate, @Param("endDate") String endDate);
 
 
@@ -142,4 +143,16 @@ public interface FactoryBillMapper extends BaseMapper<FactoryBill> {
             @Param("startDate") String startDate,
             @Param("endDate") String endDate
     );
+
+    /**
+     * 查询给定账单集合中处于「已结清」结算单（未作废）的账单 ID
+     */
+    List<Long> selectPaidBillIds(@Param("billIds") List<Long> billIds);
+
+    /**
+     * 批量更新账单结算状态
+     */
+    int updateSettlementStatusByBillIds(
+            @Param("billIds") List<Long> billIds,
+            @Param("settlementStatus") Integer settlementStatus);
 }

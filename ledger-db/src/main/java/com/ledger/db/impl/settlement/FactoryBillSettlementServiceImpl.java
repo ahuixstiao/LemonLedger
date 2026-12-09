@@ -8,6 +8,7 @@ import com.ledger.db.entity.FactoryBillSettlement;
 import com.ledger.db.entity.FactoryBillSettlementItem;
 import com.ledger.db.entity.FactoryMoldFee;
 import com.ledger.db.entity.dto.FactoryBillDto;
+import com.ledger.db.mapper.FactoryBillMapper;
 import com.ledger.db.mapper.FactoryBillSettlementItemMapper;
 import com.ledger.db.mapper.FactoryBillSettlementMapper;
 import com.ledger.db.service.factory.IFactoryMoldFeeService;
@@ -41,6 +42,7 @@ public class FactoryBillSettlementServiceImpl implements IFactoryBillSettlementS
 
     private final FactoryBillSettlementMapper settlementMapper;
     private final FactoryBillSettlementItemMapper itemMapper;
+    private final FactoryBillMapper billMapper;
     private final IFactoryMoldFeeService moldFeeService;
 
     /** 导出账单时生成结算单快照：汇总金额件数，已有未结清单则刷新并重建明细。 */
@@ -213,6 +215,9 @@ public class FactoryBillSettlementServiceImpl implements IFactoryBillSettlementS
         if (Objects.equals(settlement.getStatus(), FactoryBillSettlement.STATUS_PAID)) {
             moldFeeService.markPaidByIds(queryMoldFeeIds(id), FactoryMoldFee.STATUS_PAID);
         }
+
+        // 重算快照里各账单的结算状态：只有出现在「已结清」结算单里的账单才算已结清
+        recomputeBillSettlementStatus(queryBillIds(id));
         return Result.ok(settlement);
     }
 
@@ -223,12 +228,15 @@ public class FactoryBillSettlementServiceImpl implements IFactoryBillSettlementS
         if (settlement == null || Objects.equals(settlement.getFlag(), 1)) {
             throw new BizException("结算单不存在或已作废");
         }
+        List<Integer> billIds = queryBillIds(id);
         // 作废后模具费回到未结算，重新导出时会再次带上
         moldFeeService.markPaidByIds(queryMoldFeeIds(id), FactoryMoldFee.STATUS_UNPAID);
         // @TableLogic 的逻辑删除字段不会被 updateById 写进 SET，必须走 deleteById 才会真正置 flag=1
         settlementMapper.deleteById(id);
         itemMapper.delete(new LambdaQueryWrapper<FactoryBillSettlementItem>()
                 .eq(FactoryBillSettlementItem::getSettlementId, id.longValue()));
+        // 该结算单已作废，账单按「是否还处于已结清结算单」重新判定
+        recomputeBillSettlementStatus(billIds);
         return Result.ok(null);
     }
 
@@ -242,6 +250,40 @@ public class FactoryBillSettlementServiceImpl implements IFactoryBillSettlementS
                 .map(item -> item.getMoldFeeId().intValue())
                 .distinct()
                 .collect(Collectors.toList());
+    }
+
+    /** 取快照明细里的账单ID集合（fee_type=0 且已回填 bill_id）。 */
+    private List<Integer> queryBillIds(Integer settlementId) {
+        return itemMapper.selectList(new LambdaQueryWrapper<FactoryBillSettlementItem>()
+                        .eq(FactoryBillSettlementItem::getSettlementId, settlementId.longValue())
+                        .eq(FactoryBillSettlementItem::getFeeType, FEE_TYPE_BILL)
+                        .isNotNull(FactoryBillSettlementItem::getBillId))
+                .stream()
+                .map(item -> item.getBillId().intValue())
+                .distinct()
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * 按「是否处于未作废的已结清结算单」重算账单的结算状态。
+     * 处于已结清单内的置 1，其余一律归 0（部分结清结算单里的账单仍算未结清）。
+     */
+    private void recomputeBillSettlementStatus(List<Integer> billIds) {
+        if (billIds == null || billIds.isEmpty()) {
+            return;
+        }
+        List<Long> longs = billIds.stream().map(Integer::longValue).collect(Collectors.toList());
+        List<Long> paidIds = billMapper.selectPaidBillIds(longs);
+        List<Long> paid = paidIds == null ? new ArrayList<>() : paidIds;
+        List<Long> unpaid = longs.stream()
+                .filter(id -> !paid.contains(id))
+                .collect(Collectors.toList());
+        if (!paid.isEmpty()) {
+            billMapper.updateSettlementStatusByBillIds(paid, 1);
+        }
+        if (!unpaid.isEmpty()) {
+            billMapper.updateSettlementStatusByBillIds(unpaid, 0);
+        }
     }
 
     /** 按ID取未作废的结算单，不存在或已作废时返回 null。 */

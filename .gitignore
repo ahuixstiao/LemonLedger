@@ -72,3 +72,7 @@ log/
 *.log
 backups/
 run-backup.cmd
+
+# 本地工作区
+.tmp/
+.tooling/

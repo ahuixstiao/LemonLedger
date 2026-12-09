@@ -77,6 +77,7 @@ public class FactoryBillController {
             @RequestParam(required = false) String styleNumber,
             @RequestParam(required = false) String category,
             @RequestParam(required = false, defaultValue = "0") Integer flag,
+            @RequestParam(required = false) Integer settlementStatus,
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate,
             @RequestParam(required = false, defaultValue = "1") Integer currentPage,
@@ -85,6 +86,7 @@ public class FactoryBillController {
     ) {
         return factoryBillService.queryFactoryBillListByCondition(
                 factoryId, number, styleNumber, category, flag,
+                settlementStatus,
                 startDate, endDate, currentPage, pageSize);
     }
 

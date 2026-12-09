@@ -24,6 +24,7 @@ public interface IFactoryBillService extends IService<FactoryBill> {
      * @param number      床号
      * @param styleNumber 款式编号（计件单价表）
      * @param flag        删除状态 0否 1是
+     * @param settlementStatus 结算状态 0未结清 1已结清，可为空（不过滤）
      * @param startDate   开始日期
      * @param endDate     结束日期
      * @param currentPage 当前页
@@ -33,6 +34,7 @@ public interface IFactoryBillService extends IService<FactoryBill> {
     Result<Object> queryFactoryBillListByCondition(
             Integer factoryId, String number,
             String styleNumber, String category, Integer flag,
+            Integer settlementStatus,
             String startDate, String endDate,
             Integer currentPage, Integer pageSize);
 

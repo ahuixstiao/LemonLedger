@@ -16,6 +16,7 @@
         fb.quantity,        <!-- 数量 -->
         fb.bill,            <!-- 账单 -->
         fb.created_date,
+        fb.settlement_status,
         fb.flag
         from factory_bill fb
         left join factory on fb.factory_id = factory.id and factory.flag = 0
@@ -39,6 +40,10 @@
             <!-- 如果传入工作类型则按报价表关联的工作类型名称精确匹配 -->
             <if test="category != null and category != '' ">
                 and fjc.category = #{category}
+            </if>
+            <!-- 如果传入结算状态则按结算状态过滤 0未结清 1已结清 -->
+            <if test="settlementStatus != null">
+                and fb.settlement_status = #{settlementStatus}
             </if>
             <choose>
                 <!-- 如果指定了起止日期 则按起止日期查找-->
@@ -106,6 +111,7 @@
     <!-- 导出指定工厂的账单 -->
     <select id="selectExportFactoryBillExcelByCondition" resultType="factoryBillDto">
         select
+        fb.id,
         fb.factory_id,
         factory.factory_name as factoryName,
         fb.number,
@@ -129,6 +135,7 @@
         <where>
             fb.factory_id = #{factoryId}
             and fb.flag = 0
+            and fb.settlement_status = 0
             <choose>
                 <!-- 判断员工是否指定了时间范围 -->
                 <when test="startDate != null and startDate != '' and endDate != null and endDate != ''">
@@ -309,4 +316,31 @@
         ) j on j.created_date = t.date
         order by t.date asc
     </select>
+
+    <!-- 查询给定账单集合中处于「已结清」结算单（未作废）的账单 ID -->
+    <select id="selectPaidBillIds" resultType="java.lang.Long">
+        select distinct i.bill_id
+        from factory_bill_settlement_item i
+        join factory_bill_settlement s on s.id = i.settlement_id and s.flag = 0 and s.status = 2
+        where i.flag = 0 and i.fee_type = 0
+        <if test="billIds != null and billIds.size() > 0">
+            and i.bill_id in
+            <foreach collection="billIds" item="bid" open="(" separator="," close=")">
+                #{bid}
+            </foreach>
+        </if>
+    </select>
+
+    <!-- 批量更新账单结算状态 -->
+    <update id="updateSettlementStatusByBillIds">
+        update factory_bill
+        set settlement_status = #{settlementStatus}
+        where flag = 0
+        <if test="billIds != null and billIds.size() > 0">
+            and id in
+            <foreach collection="billIds" item="bid" open="(" separator="," close=")">
+                #{bid}
+            </foreach>
+        </if>
+    </update>
 </mapper>

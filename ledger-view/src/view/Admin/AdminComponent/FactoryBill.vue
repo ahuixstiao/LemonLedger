@@ -60,6 +60,10 @@
           <el-option label="正常" :value="0" />
           <el-option label="删除" :value="1" />
         </el-select>
+        <el-select v-model="data.settlementStatus" clearable placeholder="全部">
+          <el-option label="未结清" :value="0" />
+          <el-option label="已结清" :value="1" />
+        </el-select>
         <div class="filter-dates">
           <el-date-picker
             v-model="data.startDate"
@@ -87,7 +91,7 @@
 
     <div class="table-card">
       <el-table height="100%" :data="data.tableData" stripe highlight-current-row empty-text="没有找到账单记录">
-        <el-table-column prop="factoryName" sortable label="厂名" min-width="180" align="center">
+        <el-table-column prop="factoryName" sortable label="厂名" min-width="145" align="center">
           <template #default="scope">
             <div class="entity-cell">
               <span class="entity-avatar">{{ (scope.row.factoryName || '?').slice(0, 1) }}</span>
@@ -96,8 +100,8 @@
           </template>
         </el-table-column>
         <el-table-column prop="number" sortable label="床号" min-width="90" align="center" />
-        <el-table-column prop="styleNumber" sortable label="款式编号" show-overflow-tooltip min-width="140" align="center" />
-        <el-table-column prop="category" sortable label="工作类型" min-width="120" align="center">
+        <el-table-column prop="styleNumber" sortable label="款式编号" show-overflow-tooltip min-width="115" align="center" />
+        <el-table-column prop="category" sortable label="工作类型" min-width="105" align="center">
           <template #default="scope">
             <el-tag type="info" effect="plain">{{ scope.row.category }}</el-tag>
           </template>
@@ -112,12 +116,20 @@
             <span class="money">{{ formatMoney(scope.row.bill) }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="createdDate" sortable label="日期" min-width="120" align="center">
+        <el-table-column prop="settlementStatus" sortable label="结算状态" min-width="90" align="center">
+          <template #default="scope">
+            <span
+              class="status-pill"
+              :class="scope.row.settlementStatus === 1 ? 'is-settled' : 'is-unsettled'"
+            >{{ scope.row.settlementStatus === 1 ? '已结清' : '未结清' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="createdDate" sortable label="日期" min-width="105" align="center">
           <template #default="scope">
             <span class="date-cell">{{ formatDate(scope.row.createdDate) }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="flag" sortable label="状态" min-width="100" align="center">
+        <el-table-column prop="flag" sortable label="状态" min-width="85" align="center">
           <template #default="scope">
             <span
               class="status-pill"
@@ -344,6 +356,7 @@ const data = reactive({
   category: '',
   jobCategoryList: [],
   flag: 0,
+  settlementStatus: '',
   currentPage: 1,
   pageSize: 10,
   total: 0,
@@ -408,6 +421,7 @@ const fetchFactoryBillList = async () => {
     data.styleNumber,
     data.category,
     data.flag,
+    data.settlementStatus,
     data.startDate,
     data.endDate,
     data.currentPage,
@@ -627,6 +641,7 @@ const resetQueryCondition = () => {
   data.styleNumber = ''
   data.category = ''
   data.flag = 0
+  data.settlementStatus = ''
   data.startDate = defaultDateRange.startDate
   data.endDate = defaultDateRange.endDate
   data.currentPage = 1
@@ -767,7 +782,7 @@ useDialogShortcuts({
   onCancel: closeBillDialog
 })
 // 筛选条件一变就查一次，页面上不再放「查询」按钮
-useFilterAutoQuery(() => [data.factoryId, data.number, data.styleNumber, data.category, data.flag, data.startDate, data.endDate], onSearch)
+useFilterAutoQuery(() => [data.factoryId, data.number, data.styleNumber, data.category, data.flag, data.settlementStatus, data.startDate, data.endDate], onSearch)
 
 </script>
 

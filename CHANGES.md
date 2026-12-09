@@ -88,3 +88,15 @@
   - 新增 `MoldFee.vue`（照 FactoryPieceRate 骨架：页头 + 筛选卡「成衣厂/开模日期起止/结算状态」+ 表格 + 分页贴底），列：厂名/模具名称（单行省略）/款式编号/费用（¥ 千分位）/开模日期/模具图片（传图/换图/删图 + 预览）/结算状态 tag/创建日期/状态/操作；弹窗表单（厂必选、模具名称、款式编号、费用、开模日期禁未来、备注）。
   - 路由 `/admin/moldFeeList`，菜单「账单与统计」组「账单结算」后加「模具费用」。
 - 验证：后端全链 curl 通过（未登录 401、增删改查、图片上传后无 token 可看图、删图清文件、导出布局、快照、结清联动、已结算拒改拒删、作废回退）；前端截图复核通过（金额单行 ¥ 千分位、创建日期完整、状态标签完整、风格与后台一致）。部署镜像 2.30。
+
+## 50. 账单加「结算状态」：列表筛选 + 导出自动排除已结清（2026-12-09）
+
+需求：结算单结清后，成衣厂账单列表里看不出哪些已结清，且导出时不该再带上已结清账单；列表要有「结算状态」筛选。两档：未结清 / 已结清。
+
+- 迁移：`deploy/migrate-0.0.10-bill-settlement-status.sql`——`factory_bill` 加 `settlement_status tinyint NOT NULL DEFAULT 0`（0 未结清 / 1 已结清，加索引）；把 1,558 条 `bill_id` 为空的快照明细按「厂 + 床号 + 款式 + 工作类型 + 数量 + 金额」回填 `bill_id`（全字段匹配唯一，0 冲突）；再按「账单是否处于 status=2 已结清结算单的快照明细」回填 `settlement_status`。结果：2,903 张账单 → 1,041 已结清 / 1,862 未结清。
+- 后端：
+  - `FactoryBillMapper.xml` 列表查询 select 加 `fb.settlement_status`，where 加 `settlementStatus` 条件（只判 null，不判空串，0 值不能被绕过）；导出查询 `selectExportFactoryBillExcelByCondition` 补上 `fb.id`（新导出的快照明细 `bill_id` 不再断链）+ `and fb.settlement_status = 0`（已结清不导出）。
+  - `FactoryBillMapper` / `IFactoryBillService` / `FactoryBillServiceImpl` / `FactoryBillController` 列表签名同步加 `settlementStatus`；`FactoryBillDto` 加 `@ExcelIgnore Integer settlementStatus`。
+  - 新增 `selectPaidBillIds` 与 `updateSettlementStatusByBillIds`；`FactoryBillSettlementServiceImpl` 的 `settle()` 结清后把该单快照里每张账单置 1（部分结清不算），`voidSettlement()` 作废前先收集账单 id、作废后重算回 0。
+- 前端：`FactoryBill.vue` 筛选区第二行加「结算状态」下拉（全部/未结清/已结清，即选即查）；表格在「账单」与「日期」之间加「结算状态」列（绿 = 已结清、橙 = 未结清，`style.css` 加 `.status-pill.is-settled / .is-unsettled`）；列宽重排（厂名 145 / 床号 90 / 款式 115 / 类型 105 / 数量 90 / 账单 130 / 结算状态 90 / 日期 105 / 状态 85 / 操作 140），不出现横向滚动、金额不挤。
+- 验证：接口全链通过（三种筛选 1,862 / 1,041 / 2,903 精确；结清 109 张的测试快照 → 全部变已结清、已结清总数 +109；作废该单 → 全部回未结清、总数还原）；前端截图复核（1920×1080 下 10 行完整、分页贴底无遮挡）。部署镜像 2.32。
