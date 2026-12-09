@@ -481,6 +481,20 @@ const exportFactoryBillExcelHandle = async () => {
     sortConfigList
   )
 
+  // 后端用 409 + JSON 说明「这个区间没东西可导」时不能再按文件保存
+  const contentType = res.headers?.['content-type'] || res.headers?.['Content-Type'] || ''
+  if (contentType.includes('application/json')) {
+    const text = await new Response(res.data).text()
+    let message = '导出失败'
+    try {
+      message = JSON.parse(text).message || message
+    } catch (error) {
+      // 不是合法 JSON 就沿用默认提示
+    }
+    ElMessage.error(message)
+    return
+  }
+
   // 文件名优先用响应头里的 filename*（RFC 5987，带成衣厂名称）；
   // 拿不到响应头时按当前选中的成衣厂自己拼一个，避免又退回成“成衣厂账单.xlsx”
   const selectedFactory = data.factoryList.find(item => String(item.id) === String(statisticalBillRef.factoryId))

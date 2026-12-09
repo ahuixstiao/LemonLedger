@@ -132,7 +132,7 @@ public class FactoryBillController {
             @RequestParam(required = false) String endDate,
             @RequestParam(required = false) String sortFields,
             @RequestParam(required = false) String sortOrders
-    ) {
+    ) throws IOException {
         Integer parsedFactoryId = parseIntegerParam(factoryId);
         if (parsedFactoryId == null) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -156,6 +156,15 @@ public class FactoryBillController {
         LocalDate parsedEndDate = parseOptionalDate(endDate);
         List<FactoryMoldFee> moldFees = moldFeeService.queryUnsettledByFactory(
                 parsedFactoryId, parsedStartDate, parsedEndDate);
+
+        // 一条账单、一笔模具费都没有：说明这个区间已经结清（或本来就没单），
+        // 导出空表 + 落 0 元结算单只会让人以为数据丢了，直接提示去结算页重导。
+        if (queryResult.isEmpty() && moldFees.isEmpty()) {
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            response.setContentType("application/json;charset=UTF-8");
+            response.getWriter().write("{\"status\":409,\"message\":\"这个区间没有可导出的账单，可能已经全部结清；已结清的请到『账单结算』页面用『重导』导出\"}");
+            return;
+        }
 
         // 厂名优先从账单行取；当天没有账单时（只导出模具费）去成衣厂表补
         String factoryName = queryResult.stream()

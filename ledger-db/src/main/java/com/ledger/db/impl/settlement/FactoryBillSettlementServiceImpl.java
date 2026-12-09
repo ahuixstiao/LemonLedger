@@ -60,6 +60,12 @@ public class FactoryBillSettlementServiceImpl implements IFactoryBillSettlementS
         List<FactoryBillDto> bills = rows == null ? new ArrayList<>() : rows;
         List<FactoryMoldFee> moldFeeRows = moldFees == null ? new ArrayList<>() : moldFees;
 
+        // 这一批什么都没导出来（区间内账单都已结清 / 都被删掉）：不建 0 元结算单，
+        // 也不要拿空数据把已有未结清单刷成 0，原样保留。
+        if (bills.isEmpty() && moldFeeRows.isEmpty()) {
+            return null;
+        }
+
         BigDecimal totalAmount = BigDecimal.ZERO;
         int totalQuantity = 0;
         for (FactoryBillDto bill : bills) {
