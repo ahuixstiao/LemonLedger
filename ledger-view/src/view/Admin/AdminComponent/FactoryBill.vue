@@ -139,7 +139,17 @@
         </el-table-column>
         <el-table-column label="操作" fixed="right" min-width="140" align="center">
           <template #default="scope">
-            <span v-if="isReadOnlyRow(scope.row)" class="readonly-text">已删除，不可操作</span>
+            <el-tooltip
+              v-if="isAutoBillRow(scope.row)"
+              content="由工单自动生成；需修改或删除时，请到「认领工单」操作对应工单。"
+              placement="top"
+            >
+              <span class="auto-bill-note" tabindex="0">
+                <el-icon><Lock /></el-icon>
+                工单自动 · 只读
+              </span>
+            </el-tooltip>
+            <span v-else-if="isReadOnlyRow(scope.row)" class="readonly-text">已删除，不可操作</span>
             <template v-else>
               <el-button text type="primary" @click="openEditBillDialog(scope.row)">编辑</el-button>
               <el-button text type="danger" @click="removeFactoryBill(scope.row)">删除</el-button>
@@ -312,7 +322,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus, Search, TrendCharts } from '@element-plus/icons-vue'
+import { Lock, Plus, Search, TrendCharts } from '@element-plus/icons-vue'
 import { useTransition } from '@vueuse/core'
 import AdminPageHeader from '../AdminPageHeader.vue'
 import { useFilterAutoQuery } from '../../../base/autoQuery.js'
@@ -618,6 +628,10 @@ const updateFactoryBill = async () => {
 }
 
 const removeFactoryBill = async row => {
+  if (isAutoBillRow(row)) {
+    ElMessage.warning('这条账单由工单自动生成，请到「认领工单」删除对应工单')
+    return
+  }
   const confirmed = await confirmDelete(
     `确定删除「${row.factoryName} · 床号 ${row.number}」这条账单吗？删除后毛利统计会同步减少。`
   )
@@ -699,6 +713,10 @@ const factoryBillInfoInit = {
 const factoryBillInfoRef = reactive({ ...factoryBillInfoInit })
 
 const openEditBillDialog = async bill => {
+  if (isAutoBillRow(bill)) {
+    ElMessage.warning('这条账单由工单自动生成，请到「认领工单」修改对应工单')
+    return
+  }
   await queryFactoryStyleNumberListHandle(bill.factoryId)
   openEditDialog(factoryBillInfoRef, bill, data, 'editBillDialogMode', 'editBillDialogVisible')
 }
@@ -734,6 +752,9 @@ const validateBillForm = async formEl => {
 const isReadOnlyRow = row => {
   return Number(row?.flag) === 1 || Number(data.flag) === 1
 }
+
+// 来源工单自动生成的账单只能随工单联动，不在手工账单里编辑或删除。
+const isAutoBillRow = row => Number(row?.workOrderId) > 0
 
 const onlyNumberRule = {
   pattern: /^[0-9]+$/,
@@ -810,6 +831,21 @@ useFilterAutoQuery(() => [data.factoryId, data.number, data.styleNumber, data.ca
 </script>
 
 <style scoped>
+.auto-bill-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--admin-text-secondary);
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.auto-bill-note .el-icon {
+  flex: none;
+  font-size: 13px;
+}
+
 .range-sep {
   color: var(--admin-text-muted);
   font-size: 13px;

@@ -93,3 +93,12 @@ export function queryWorkOrderProgress(workOrderId, employeeId, modeId) {
     params: { employeeId, modeId }
   })
 }
+
+// 新增/编辑工单用：查询某个成衣厂可选的计件项（款式编号、工作类型、单价）
+export function queryWorkOrderPieceRateOptions(factoryId) {
+  return request({
+    url: '/emp/factoryPieceRate/options',
+    method: 'get',
+    params: { factoryId }
+  })
+}

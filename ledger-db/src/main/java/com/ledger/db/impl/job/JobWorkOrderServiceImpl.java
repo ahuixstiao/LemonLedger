@@ -1,12 +1,16 @@
 package com.ledger.db.impl.job;
 
 import cn.hutool.core.util.ObjectUtil;
+import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ledger.common.exception.BizException;
 import com.ledger.common.result.Result;
 import com.ledger.db.entity.Batch;
 import com.ledger.db.entity.Employee;
+import com.ledger.db.entity.FactoryBill;
+import com.ledger.db.entity.FactoryPieceRate;
+import com.ledger.db.entity.FactoryStyle;
 import com.ledger.db.entity.Job;
 import com.ledger.db.entity.JobWorkOrder;
 import com.ledger.db.entity.dto.JobWorkOrderDTO;
@@ -17,6 +21,9 @@ import com.ledger.db.mapper.JobMapper;
 import com.ledger.db.mapper.JobWorkOrderMapper;
 import com.ledger.db.service.IBatchService;
 import com.ledger.db.service.IEmployeeService;
+import com.ledger.db.service.factory.IFactoryBillService;
+import com.ledger.db.service.factory.IFactoryPieceRateService;
+import com.ledger.db.service.factory.IFactoryStyleService;
 import com.ledger.db.service.job.IJobWorkOrderService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,6 +31,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.util.Objects;
 
 /**
  * <p>
@@ -44,6 +52,12 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
     private final IEmployeeService employeeService;
 
     private final IBatchService batchService;
+
+    private final IFactoryPieceRateService factoryPieceRateService;
+
+    private final IFactoryStyleService factoryStyleService;
+
+    private final IFactoryBillService factoryBillService;
 
     /**
      * 按条件统计工单合计，供列表底部展示（不分页，覆盖整个筛选结果）。
@@ -120,6 +134,31 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Result<Object> saveWorkOrder(JobWorkOrder workOrder) {
+        if (workOrder == null) {
+            throw new BizException("工单信息不能为空");
+        }
+        if (ObjectUtil.isNull(workOrder.getFactoryId())) {
+            throw new BizException("请选择成衣厂");
+        }
+        if (StrUtil.isBlank(workOrder.getNumber())) {
+            throw new BizException("床号不能为空");
+        }
+        if (ObjectUtil.isNull(workOrder.getCategoryId())) {
+            throw new BizException("请选择工作类型");
+        }
+        if (ObjectUtil.isNull(workOrder.getPieceRateId())) {
+            throw new BizException("请选择工厂计件项");
+        }
+        // 新增时主键、版本、逻辑删除标记和床关联均由服务端维护，不能沿用请求里的值
+        workOrder.setId(null);
+        workOrder.setVersion(0);
+        workOrder.setFlag(0);
+        workOrder.setBatchId(null);
+        workOrder.setUpdatedDate(null);
+        workOrder.setNumber(workOrder.getNumber().trim());
+        applyActiveRateMapping(workOrder);
+        workOrder.setCreatedDate(ObjectUtil.defaultIfNull(workOrder.getCreatedDate(), LocalDate.now()));
+
         if (hasDuplicateWorkOrderInSameDay(workOrder, null)) {
             throw new BizException("所选日期当天已存在相同工单数据，不允许重复提交");
         }
@@ -135,7 +174,10 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
         if (!save(workOrder)) {
             throw new BizException("新增工单失败，请重试");
         }
-        return Result.ok();
+
+        // 工单与自动账单同一事务：任一步失败都整体回滚，不留下无账单的工单或孤立账单
+        FactoryBill bill = factoryBillService.createAutoBillForWorkOrder(workOrder);
+        return Result.ok("工单已保存，已自动生成工厂账单（¥" + bill.getBill().toPlainString() + "）", bill.getId());
     }
 
     /**
@@ -149,8 +191,8 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Result<Object> updateWorkOrder(JobWorkOrder workOrder) {
-        if (hasDuplicateWorkOrderInSameDay(workOrder, workOrder.getId())) {
-            throw new BizException("所选日期当天已存在相同工单数据，不允许重复提交");
+        if (workOrder == null || ObjectUtil.isNull(workOrder.getId())) {
+            throw new BizException("工单ID不能为空");
         }
 
         // 锁住工单行：认领那边是靠一条带条件的 UPDATE 扣减计数，这里如果只查不算锁，
@@ -162,6 +204,45 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
                 .one();
         if (original == null) {
             throw new BizException("修改工单失败：该工单不存在或已被删除");
+        }
+
+        // 合并为完整工单后再做统一校验和落库；部分更新不应把原字段清空
+        workOrder.setFactoryId(ObjectUtil.defaultIfNull(workOrder.getFactoryId(), original.getFactoryId()));
+        workOrder.setNumber(StrUtil.trim(ObjectUtil.defaultIfNull(workOrder.getNumber(), original.getNumber())));
+        workOrder.setStyleNumber(ObjectUtil.defaultIfNull(workOrder.getStyleNumber(), original.getStyleNumber()));
+        workOrder.setCategoryId(ObjectUtil.defaultIfNull(workOrder.getCategoryId(), original.getCategoryId()));
+        workOrder.setQuantity(ObjectUtil.defaultIfNull(workOrder.getQuantity(), original.getQuantity()));
+        workOrder.setCreatedDate(ObjectUtil.defaultIfNull(workOrder.getCreatedDate(), original.getCreatedDate()));
+        workOrder.setVersion(original.getVersion());
+        workOrder.setFlag(original.getFlag());
+        if (StrUtil.isBlank(workOrder.getNumber())) {
+            throw new BizException("床号不能为空");
+        }
+        if (ObjectUtil.isNull(workOrder.getQuantity())) {
+            throw new BizException("数量不能为空");
+        }
+        if (ObjectUtil.isNull(workOrder.getCategoryId())) {
+            throw new BizException("请选择工作类型");
+        }
+
+        boolean wasMapped = original.getPieceRateId() != null;
+        if (wasMapped && workOrder.getPieceRateId() == null) {
+            // 已经由工单自动记账的工单不允许通过清空计价项来“解绑”，否则会留下无来源账目
+            workOrder.setPieceRateId(original.getPieceRateId());
+        }
+        if (workOrder.getPieceRateId() != null) {
+            applyActiveRateMapping(workOrder);
+        } else {
+            // 兼容上线前的历史自由录入工单：未选择计价项时仍可编辑款式，不自动建账
+            if (StrUtil.isBlank(workOrder.getStyleNumber())) {
+                throw new BizException("款式编号不能为空");
+            }
+            workOrder.setStyleNumber(workOrder.getStyleNumber().trim());
+        }
+        boolean nowMapped = workOrder.getPieceRateId() != null;
+
+        if (hasDuplicateWorkOrderInSameDay(workOrder, workOrder.getId())) {
+            throw new BizException("所选日期当天已存在相同工单数据，不允许重复提交");
         }
 
         // 数量不能被改到「已经认领的量」以下：
@@ -178,6 +259,15 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
             }
         }
 
+        if (wasMapped) {
+            // 先锁住来源账单再改床/工单：已结清时提前拒绝；并发结清要等本事务结束才可继续
+            factoryBillService.lockEditableAutoBill(original, workOrder);
+        }
+
+        // 计数列只由认领/撤销维护，编辑工单时不能用请求里的值覆盖
+        workOrder.setClaimedEmboss(null);
+        workOrder.setClaimedGlue(null);
+
         // 床号/款式/厂改了，先改床本身，由它把关联的工单、账单、工作记录一起刷新；
         // 没挂床的老数据（迁移前的）这里补挂一张。
         // 目标床号+款式已经有另一张床时，renameBatch 直接返回那张床（把工单挪过去），不会报错
@@ -191,19 +281,66 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
         }
         workOrder.setBatchId(batchId);
 
-        // 工单从旧床挪走了，旧床若已空就顺手删掉
-        if (oldBatchId != null && !oldBatchId.equals(batchId)) {
-            batchService.deleteIfEmpty(oldBatchId);
-        }
-
-        // 计数列只由认领/撤销维护，编辑工单时不能用请求里的值覆盖
-        workOrder.setClaimedEmboss(null);
-        workOrder.setClaimedGlue(null);
-
         if (!updateById(workOrder)) {
             throw new BizException("修改工单失败：该工单不存在，或已被其他人修改，请刷新后重试");
         }
+
+        if (nowMapped) {
+            if (!wasMapped) {
+                // 历史工单第一次选择计价项时补生成对应账单
+                factoryBillService.createAutoBillForWorkOrder(workOrder);
+            } else if (autoBillFieldsChanged(original, workOrder)) {
+                // 只有影响账单的字段变化才重算；仅改备注、工作类型等不触碰账单（尤其已结清账单）
+                factoryBillService.syncAutoBillForWorkOrder(workOrder);
+            }
+        }
+
+        // 工单及其来源账单都挪走后，旧床若已空再清理，避免暂时还有引用时误留空床
+        if (oldBatchId != null && !oldBatchId.equals(batchId)) {
+            batchService.deleteIfEmpty(oldBatchId);
+        }
         return Result.ok();
+    }
+
+    /**
+     * 新工单及已映射工单的结算依据：按“成衣厂 + 计件项”校验有效单价，再取款式表里的真实款式编号。
+     * 款式写入工单和床，单价和金额由计件项决定；工单的工作类型由用户选择，用于认领计薪，不随计件项覆盖。
+     */
+    private FactoryPieceRate applyActiveRateMapping(JobWorkOrder workOrder) {
+        if (ObjectUtil.isNull(workOrder.getFactoryId())) {
+            throw new BizException("请选择成衣厂");
+        }
+        FactoryPieceRate matchedPrice = factoryPieceRateService.lambdaQuery()
+                .eq(FactoryPieceRate::getId, workOrder.getPieceRateId())
+                .eq(FactoryPieceRate::getFactoryId, workOrder.getFactoryId())
+                .oneOpt()
+                .orElseThrow(() -> new BizException("所选计件项不存在、已删除或不属于该成衣厂，请重新选择"));
+        if (matchedPrice.getPrice() == null) {
+            throw new BizException("所选计件项还没有填写单价，请先到「成衣厂计件单价」完善");
+        }
+        if (ObjectUtil.isEmpty(matchedPrice.getStyleId())) {
+            throw new BizException("所选计件项没有绑定款式，请到「成衣厂计件单价」检查");
+        }
+        FactoryStyle style = factoryStyleService.getById(matchedPrice.getStyleId());
+        if (ObjectUtil.isEmpty(style) || StrUtil.isBlank(style.getStyleNumber())
+                || !Objects.equals(style.getFactoryId(), matchedPrice.getFactoryId())) {
+            throw new BizException("所选计件项绑定的款式不存在、不属于该成衣厂或已删除，请到「成衣厂款式」检查");
+        }
+        // 款式以所选计件项为准；工作类型是员工计薪口径，保留用户选择的值
+        workOrder.setStyleNumber(style.getStyleNumber().trim());
+        return matchedPrice;
+    }
+
+    /**
+     * 判断本次修改是否会影响自动账单的金额、来源或床归属。
+     */
+    private boolean autoBillFieldsChanged(JobWorkOrder original, JobWorkOrder updated) {
+        return !Objects.equals(original.getFactoryId(), updated.getFactoryId())
+                || !Objects.equals(original.getNumber(), updated.getNumber())
+                || !Objects.equals(original.getStyleNumber(), updated.getStyleNumber())
+                || !Objects.equals(original.getPieceRateId(), updated.getPieceRateId())
+                || !Objects.equals(original.getQuantity(), updated.getQuantity())
+                || !Objects.equals(original.getCreatedDate(), updated.getCreatedDate());
     }
 
     /**
@@ -265,6 +402,9 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
             throw new BizException("该工单已有 " + ObjectUtil.defaultIfNull(claimedCount, 0L)
                     + " 条认领记录，不能直接删除；请先撤销认领");
         }
+
+        // 先删这张工单自动生成的账单（已结清会被拒绝）；手工账单没有 work_order_id，不会被误删
+        factoryBillService.deleteAutoBillForWorkOrder(workOrder);
 
         if (!removeById(id)) {
             throw new BizException("删除工单失败：该工单不存在或已被删除");

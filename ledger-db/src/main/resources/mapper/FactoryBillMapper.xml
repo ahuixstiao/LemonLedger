@@ -6,6 +6,8 @@
     <select id="selectFactoryBillList" resultType="factoryBillDto">
         select
         fb.id,
+        fb.work_order_id,
+        fb.batch_id,
         fb.factory_id,      <!-- 成衣厂ID -->
         fb.piece_rate_id,    <!-- 报价ID -->
         factory.factory_name,    <!-- 成衣厂名称 -->

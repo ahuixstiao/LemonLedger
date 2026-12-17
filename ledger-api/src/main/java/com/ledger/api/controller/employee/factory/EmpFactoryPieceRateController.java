@@ -1,6 +1,7 @@
 package com.ledger.api.controller.employee.factory;
 
 import com.ledger.common.result.Result;
+import com.ledger.db.service.factory.IFactoryPieceRateService;
 import com.ledger.db.service.factory.IFactoryStyleService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,6 +22,20 @@ import org.springframework.web.bind.annotation.RestController;
 public class EmpFactoryPieceRateController {
 
     private final IFactoryStyleService factoryStyleService;
+
+    private final IFactoryPieceRateService factoryPieceRateService;
+
+    /**
+     * 员工端：选择成衣厂后，带出该厂仍在使用的计件项（款式、工作类型、单价）。
+     * 工单的款式、工作类型和单价均以这里返回的计件项为准，不能由前端自行指定。
+     */
+    @GetMapping("/options")
+    public Result<Object> queryPieceRateOptions(@RequestParam Integer factoryId) {
+        if (factoryId == null || factoryId <= 0) {
+            return Result.fail("请选择成衣厂");
+        }
+        return factoryPieceRateService.queryPieceRateOptionsByFactoryId(factoryId, 0);
+    }
 
     /**
      * 员工端：按款式编号查询样板图片列表，仅返回款式编号和图片路径。

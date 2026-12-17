@@ -121,6 +121,7 @@
       v-model="data.editPriceDialogVisible"
       :title="data.editPriceDialogMode === 0 ? '添加工厂计件单价' : '修改工厂计件单价'"
       width="520px"
+      class="app-dialog app-dialog--scroll"
     >
       <el-form
         ref="priceInfoFormRef"
@@ -168,7 +169,7 @@
           </el-input>
         </el-form-item>
 
-        <el-form-item v-if="data.editPriceDialogMode === 1" label="受影响的账单日期范围">
+        <el-form-item v-if="data.editPriceDialogMode === 1" label="受影响的未结清账单日期范围">
           <div class="sync-range">
             <el-date-picker
               v-model="syncDateRange.startDate"
@@ -185,7 +186,8 @@
             />
           </div>
           <div class="sync-hint">
-            只重算这个区间里用到这条单价的账单金额（数量 × 新单价），已导出的结算快照不会变。
+            按新单价重算这个区间内的未结清账单（数量 × 新单价），通过工单自动生成的账单会随工单金额同步更新；已结清账单保持原额。
+            已被工单使用的计件项只能调价，不能更换款式、工作类型或成衣厂，也不能删除。
           </div>
         </el-form-item>
 

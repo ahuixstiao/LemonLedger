@@ -36,7 +36,8 @@ public interface FactoryBillMapper extends BaseMapper<FactoryBill> {
      */
     @Update("UPDATE factory_bill SET bill = ROUND(quantity * #{price}, 2) "
             + "WHERE piece_rate_id = #{pieceRateId} AND flag = 0 "
-            + "AND created_date BETWEEN #{startDate} AND #{endDate}")
+            + "AND created_date BETWEEN #{startDate} AND #{endDate} "
+            + "AND (work_order_id IS NULL OR settlement_status = 0)")
     int updateBillAmountByPieceRate(@Param("pieceRateId") Integer pieceRateId,
                                     @Param("price") BigDecimal price,
                                     @Param("startDate") String startDate,

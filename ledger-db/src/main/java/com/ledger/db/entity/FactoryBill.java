@@ -53,4 +53,14 @@ public class FactoryBill extends ParentEntity {
      * 床ID，关联 batch.id（床号 / 成衣厂 / 款式的唯一事实来源）
      */
     private Integer batchId;
+
+    /**
+     * 来源工单ID。非空表示这张账单由工单自动生成，只能随对应工单修改或删除。
+     */
+    private Integer workOrderId;
+
+    /**
+     * 结算状态 0未结清 1已结清
+     */
+    private Integer settlementStatus;
 }

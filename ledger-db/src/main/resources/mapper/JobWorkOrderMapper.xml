@@ -61,6 +61,10 @@
         <!-- 压花、刮胶各自认领了多少，分开给前端看（两列由认领/撤销时原子增减，不再 SUM 明细） -->
         t.claimed_emboss,
         t.claimed_glue,
+        t.piece_rate_id,
+        fb.id as auto_bill_id,
+        fb.bill as auto_bill_amount,
+        fb.settlement_status as auto_bill_settlement_status,
         <!-- 一床布压花、刮胶两道工序都要各做一遍，一件只有两道都领过才算做完，
              所以「已完成」取两者中较小的那个；直接相加会得到 2 倍数量 -->
         least(t.claimed_emboss, t.claimed_glue) as claimed_quantity,
@@ -77,6 +81,7 @@
             jwo.quantity,
             jwo.claimed_emboss,
             jwo.claimed_glue,
+            jwo.piece_rate_id,
             jwo.created_date,
             jwo.flag
             from job_work_order jwo
@@ -84,6 +89,7 @@
             left join job_category jc on jwo.category_id = jc.id and jc.flag = 0
             <include refid="workOrderCondition"/>
         ) t
+        left join factory_bill fb on fb.work_order_id = t.id and fb.flag = 0
         order by t.created_date desc, t.factory_name collate utf8mb4_zh_0900_as_cs asc, t.number asc, t.id desc
     </select>
 

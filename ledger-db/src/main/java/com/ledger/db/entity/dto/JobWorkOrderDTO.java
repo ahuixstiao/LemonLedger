@@ -4,6 +4,7 @@ import lombok.Data;
 
 import java.io.Serial;
 import java.io.Serializable;
+import java.math.BigDecimal;
 
 /**
  * 工作工单聚合 DTO（含厂名、工作类型名称）
@@ -41,4 +42,12 @@ public class JobWorkOrderDTO implements Serializable {
 
     /** 剩余数量 = 预设数量 - 已完成数量（两道工序都做完才算完成），最小为 0 */
     private Integer remainQuantity;
+
+    /** 所选工厂计件项ID；历史自由录入的工单为空 */
+    private Integer pieceRateId;
+
+    /** 由该工单自动生成的工厂账单（仅用于列表展示，不参与工单编辑回写） */
+    private Integer autoBillId;
+    private BigDecimal autoBillAmount;
+    private Integer autoBillSettlementStatus;
 }

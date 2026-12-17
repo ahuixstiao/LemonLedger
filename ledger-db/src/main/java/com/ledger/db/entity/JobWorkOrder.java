@@ -64,4 +64,10 @@ public class JobWorkOrder extends ParentEntity {
      * 床ID，关联 batch.id（床号 / 成衣厂 / 款式的唯一事实来源）
      */
     private Integer batchId;
+
+    /**
+     * 工厂计件项ID。新工单保存时必选，自动据此带出款式、单价并生成工厂账单；
+     * 历史工单允许为空，仍按原来的自由录入工单处理。
+     */
+    private Integer pieceRateId;
 }

@@ -2,6 +2,7 @@ package com.ledger.db.service.factory;
 
 import com.ledger.common.result.Result;
 import com.ledger.db.entity.FactoryBill;
+import com.ledger.db.entity.JobWorkOrder;
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.ledger.db.entity.dto.FactoryBillDto;
 
@@ -74,6 +75,26 @@ public interface IFactoryBillService extends IService<FactoryBill> {
      * @return result
      */
     Result<Object> deleteFactoryBillInfo(Integer id);
+
+    /**
+     * 为刚保存的工单自动生成对应的工厂账单（与工单保存处于同一事务）。
+     */
+    FactoryBill createAutoBillForWorkOrder(JobWorkOrder workOrder);
+
+    /**
+     * 工单信息变更后同步其自动账单；只更新这一张来源账单，不触碰手工账单。
+     */
+    void syncAutoBillForWorkOrder(JobWorkOrder workOrder);
+
+    /**
+     * 删除工单前删除其自动账单；已结清的账单不允许删除。
+     */
+    void deleteAutoBillForWorkOrder(JobWorkOrder workOrder);
+
+    /**
+     * 锁住工单对应的自动账单，已结清时不允许修改影响账单内容的工单字段。
+     */
+    void lockEditableAutoBill(JobWorkOrder original, JobWorkOrder updated);
 
     /**
      * 按条件导出成衣厂账单 Excel

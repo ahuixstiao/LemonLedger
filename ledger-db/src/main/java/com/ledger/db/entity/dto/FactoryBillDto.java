@@ -108,6 +108,12 @@ public class FactoryBillDto implements Serializable {
     @ExcelIgnore
     private Integer settlementStatus;
 
+    /**
+     * 来源工单ID。非空表示由工单管理自动生成，在账单页只读。
+     */
+    @ExcelIgnore
+    private Integer workOrderId;
+
     @ExcelIgnore
     private Integer flag;
 

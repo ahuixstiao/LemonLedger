@@ -2,15 +2,18 @@ package com.ledger.db.impl.factory;
 
 import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.core.util.StrUtil;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ledger.common.exception.BizException;
 import com.ledger.common.result.Result;
 import com.ledger.db.entity.FactoryPieceRate;
 import com.ledger.db.entity.FactoryStyle;
+import com.ledger.db.entity.JobWorkOrder;
 import com.ledger.db.entity.dto.FactoryPieceRateDto;
 import com.ledger.db.impl.LedgerServiceImpl;
 import com.ledger.db.mapper.FactoryBillMapper;
 import com.ledger.db.mapper.FactoryPieceRateMapper;
+import com.ledger.db.mapper.JobWorkOrderMapper;
 import com.ledger.db.service.factory.IFactoryStyleService;
 import com.ledger.db.service.factory.IFactoryPieceRateService;
 import lombok.RequiredArgsConstructor;
@@ -37,6 +40,8 @@ public class FactoryPieceRateServiceImpl extends LedgerServiceImpl<FactoryPieceR
     private final FactoryPieceRateMapper factoryPieceRateMapper;
 
     private final FactoryBillMapper factoryBillMapper;
+
+    private final JobWorkOrderMapper jobWorkOrderMapper;
 
     private final IFactoryStyleService factoryStyleService;
 
@@ -175,6 +180,34 @@ public class FactoryPieceRateServiceImpl extends LedgerServiceImpl<FactoryPieceR
             throw new BizException("修改计件单价失败：该计件单价不存在，请刷新后重试");
         }
 
+        // 已被工单引用的计价项是工单/来源账单的共同主数据：只允许调价，不允许再换款式、成衣厂或工作类型，
+        // 否则历史工单和它对应的账单会指向另一条计件关系。需要新组合时请新增计件项。
+        boolean referencedByWorkOrder = isReferencedByWorkOrder(original.getId());
+        boolean categoryChanged = factoryPieceRate.getCategoryId() != null
+                && !ObjectUtil.equal(original.getCategoryId(), factoryPieceRate.getCategoryId());
+        if (referencedByWorkOrder && categoryChanged) {
+            throw new BizException("该计件单价已被工单使用，不能更换工作类型；如需调整请新增计件项");
+        }
+
+        // 换款式时成衣厂跟着款式走；输入新编号时自动创建款式
+        boolean styleSubmitted = ObjectUtil.isNotEmpty(factoryPieceRate.getStyleId())
+                || StrUtil.isNotBlank(factoryPieceRate.getStyleNumber());
+        if (referencedByWorkOrder && !styleSubmitted && factoryPieceRate.getFactoryId() != null
+                && !ObjectUtil.equal(original.getFactoryId(), factoryPieceRate.getFactoryId())) {
+            throw new BizException("该计件单价已被工单使用，不能迁移到其他成衣厂；如需调整请新增计件项");
+        }
+        if (styleSubmitted) {
+            FactoryStyle targetStyle = referencedByWorkOrder
+                    ? resolveExistingStyleForReferencedRate(factoryPieceRate, original)
+                    : resolveStyle(factoryPieceRate);
+            if (referencedByWorkOrder && (!ObjectUtil.equal(original.getStyleId(), targetStyle.getId())
+                    || !ObjectUtil.equal(original.getFactoryId(), targetStyle.getFactoryId()))) {
+                throw new BizException("该计件单价已被工单使用，不能更换款式或成衣厂；如需调整请新增计件项");
+            }
+            factoryPieceRate.setStyleId(targetStyle.getId());
+            factoryPieceRate.setFactoryId(targetStyle.getFactoryId());
+        }
+
         // 只有单价真的变了才需要重算账单；改款式/工种不触发
         boolean priceChanged = ObjectUtil.isNotEmpty(factoryPieceRate.getPrice())
                 && (ObjectUtil.isEmpty(original.getPrice())
@@ -197,23 +230,47 @@ public class FactoryPieceRateServiceImpl extends LedgerServiceImpl<FactoryPieceR
                     syncEnd.toString());
         }
 
-        // 换款式时成衣厂跟着款式走；输入新编号时自动创建款式
-        if (ObjectUtil.isNotEmpty(factoryPieceRate.getStyleId())
-                || StrUtil.isNotBlank(factoryPieceRate.getStyleNumber())) {
-            FactoryStyle style = resolveStyle(factoryPieceRate);
-            factoryPieceRate.setStyleId(style.getId());
-            factoryPieceRate.setFactoryId(style.getFactoryId());
-        }
-
         if (!updateById(factoryPieceRate)) {
             throw new BizException("修改计件单价失败：该计件单价不存在，或已被其他人修改，请刷新后重试");
         }
 
         if (priceChanged) {
-            return Result.ok("单价已更新，同步重算 " + affectedBills + " 张账单",
+            return Result.ok("单价已更新，同步重算 " + affectedBills + " 张未结清账单（已结清账单保持原额）",
                     Map.of("affectedBills", affectedBills));
         }
         return Result.ok();
+    }
+
+    /**
+     * 已被工单引用的计件项换款式时只解析已有款式，不自动新建；新组合应显式新增计件项。
+     */
+    private FactoryStyle resolveExistingStyleForReferencedRate(FactoryPieceRate input, FactoryPieceRate original) {
+        if (ObjectUtil.isNotEmpty(input.getStyleId())) {
+            FactoryStyle style = factoryStyleService.getById(input.getStyleId());
+            if (ObjectUtil.isEmpty(style)) {
+                throw new BizException("款式不存在，请刷新后重试");
+            }
+            return style;
+        }
+        String styleNumber = input.getStyleNumber().trim();
+        Integer factoryId = ObjectUtil.defaultIfNull(input.getFactoryId(), original.getFactoryId());
+        FactoryStyle style = factoryStyleService.lambdaQuery()
+                .eq(FactoryStyle::getFactoryId, factoryId)
+                .eq(FactoryStyle::getStyleNumber, styleNumber)
+                .eq(FactoryStyle::getFlag, 0)
+                .one();
+        if (ObjectUtil.isEmpty(style)) {
+            throw new BizException("该计件单价已被工单使用，不能更换为新款式或迁移到其他成衣厂；如需调整请新增计件项");
+        }
+        return style;
+    }
+
+    private boolean isReferencedByWorkOrder(Integer pieceRateId) {
+        if (pieceRateId == null) {
+            return false;
+        }
+        return jobWorkOrderMapper.selectCount(new LambdaQueryWrapper<JobWorkOrder>()
+                .eq(JobWorkOrder::getPieceRateId, pieceRateId)) > 0;
     }
 
     /**
@@ -240,6 +297,9 @@ public class FactoryPieceRateServiceImpl extends LedgerServiceImpl<FactoryPieceR
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Result<Object> deleteFactoryPieceRateById(Integer id) {
+        if (isReferencedByWorkOrder(id)) {
+            throw new BizException("该计件单价已被工单使用，不能删除；请先处理对应工单");
+        }
         if (!removeById(id)) {
             throw new BizException("删除计件单价失败：该计件单价不存在或已被删除");
         }

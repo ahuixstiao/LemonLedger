@@ -725,6 +725,28 @@ ul {
   max-width: 94vw;
 }
 
+/* 内容较高的弹窗：限定在视口内，标题和底部按钮始终可见，只滚动表单区域 */
+.app-dialog.app-dialog--scroll {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 5vh - 16px);
+  margin-top: 5vh !important;
+  margin-bottom: 16px !important;
+  overflow: hidden;
+}
+
+.app-dialog.app-dialog--scroll .el-dialog__header,
+.app-dialog.app-dialog--scroll .el-dialog__footer {
+  flex: none;
+}
+
+.app-dialog.app-dialog--scroll .el-dialog__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 /* 日期选择器：移动端仅保留按月份切换，避免误触切换年份 */
 @media (max-width: 768px) {
   html,

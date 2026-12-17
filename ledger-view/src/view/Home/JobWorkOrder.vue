@@ -45,8 +45,8 @@
     <el-dialog
       v-model="data.editWorkOrderDialogVisible"
       :title="data.workOrderDialogMode === 0 ? '添加工单' : '编辑工单'"
-      :width="data.isMobile ? '94%' : '480px'"
-      class="app-dialog"
+      :width="data.isMobile ? '94%' : '520px'"
+      class="app-dialog app-dialog--scroll"
     >
       <el-form
         ref="workOrderFormRef"
@@ -55,16 +55,90 @@
         label-position="top"
       >
         <el-form-item label="成衣厂" prop="factoryId">
-          <el-select filterable v-model="workOrderFormModel.factoryId" placeholder="选择成衣厂">
+          <el-select
+            filterable
+            v-model="workOrderFormModel.factoryId"
+            placeholder="选择成衣厂"
+            @change="onWorkOrderFactoryChange"
+          >
             <el-option v-for="item in data.factoryList" :key="item.id" :label="item.factoryName" :value="item.id" />
           </el-select>
         </el-form-item>
+
+        <template v-if="!isLegacyWorkOrder">
+          <el-form-item label="款式编号与成衣厂账单" prop="pieceRateId">
+            <el-select
+              filterable
+              v-model="workOrderFormModel.pieceRateId"
+              :loading="data.pieceRateLoading"
+              :disabled="!workOrderFormModel.factoryId || data.pieceRateLoading || !data.pieceRateOptions.length"
+              :placeholder="pieceRatePlaceholder"
+              @change="onPieceRateChange"
+            >
+              <el-option
+                v-for="item in data.pieceRateOptions"
+                :key="item.id"
+                :label="`${item.styleNumber} · ${item.category} · ${formatMoney(item.price)}`"
+                :value="item.id"
+              />
+            </el-select>
+            <div v-if="data.pieceRateLoadError" class="rate-hint is-error">
+              <span>{{ data.pieceRateLoadError }}</span>
+              <el-button link type="primary" @click="retryPieceRateOptions">重试</el-button>
+            </div>
+            <div v-else-if="data.pieceRateLoadedFactoryId === workOrderFormModel.factoryId && data.pieceRateLoadedFactoryId !== '' && !data.pieceRateLoading && !data.pieceRateOptions.length" class="rate-hint is-warning">
+              该成衣厂还没有可选的款式编号与成衣厂账单，请先到后台「成衣厂计件单价」配置。
+            </div>
+            <div v-else-if="data.pieceRateMissing" class="rate-hint is-error">
+              原工单选择的款式编号与成衣厂账单已不可用，请重新选择。
+            </div>
+          </el-form-item>
+
+          <div class="rate-preview" :class="{ 'is-pending': !selectedPieceRate }">
+            <div class="rate-preview__meta">
+              <div>
+                <span>款式编号</span>
+                <strong>{{ selectedPieceRate ? selectedPieceRate.styleNumber : '选择后自动带出' }}</strong>
+              </div>
+              <div>
+                <span>账单类型</span>
+                <strong>{{ selectedPieceRate ? selectedPieceRate.category : '—' }}</strong>
+              </div>
+            </div>
+            <div class="rate-preview__metrics">
+              <div>
+                <span>计件单价</span>
+                <strong>{{ selectedPieceRate ? `${formatMoney(selectedPieceRate.price)} / 件` : '—' }}</strong>
+              </div>
+              <div>
+                <span>工单金额</span>
+                <strong>{{ workOrderAmountText }}</strong>
+              </div>
+            </div>
+            <p class="rate-preview__tip">
+              {{
+                selectedPieceRate
+                  ? `金额按单价 × ${doubleQuantity && data.workOrderDialogMode === 0 ? '×2 后的' : ''}数量自动计算，保存后自动记入该厂账单。`
+                  : '款式编号、账单类型、计件单价和金额会自动带出，不能手动填写。'
+              }}
+            </p>
+          </div>
+        </template>
+
+        <el-alert
+          v-else
+          class="legacy-workorder-tip"
+          type="info"
+          :closable="false"
+          show-icon
+          title="这是尚未选择款式编号与成衣厂账单的历史工单，仍可修改原有信息；本次修改不会自动补记账单。"
+        />
 
         <el-form-item label="床号" prop="number">
           <el-input v-model="workOrderFormModel.number" placeholder="输入床号" />
         </el-form-item>
 
-        <el-form-item label="款式编号" prop="styleNumber">
+        <el-form-item v-if="isLegacyWorkOrder" label="款式编号" prop="styleNumber">
           <el-input v-model="workOrderFormModel.styleNumber" placeholder="输入款式编号" />
         </el-form-item>
 
@@ -180,6 +254,7 @@ import {
   queryWorkOrderList,
   queryWorkOrderSummary,
   queryWorkOrderProgress,
+  queryWorkOrderPieceRateOptions,
   saveWorkOrder,
   updateWorkOrder,
   queryCategoryList
@@ -190,7 +265,7 @@ import {
   resetReactiveForm,
   validateDialogForm
 } from '../Admin/AdminComponent/factoryCrudShared.js'
-import { confirmDelete } from '../Admin/adminShared.js'
+import { confirmDelete, formatMoney } from '../Admin/adminShared.js'
 import { useDialogShortcuts } from '../../base/dialogShortcuts.js'
 import { newSubmitKey } from '../../base/submitKey.js'
 import { recentDateRange } from '../../base/dateRange.js'
@@ -231,6 +306,12 @@ const data = reactive({
   summary: null,
   factoryList: [],
   categoryList: [],
+  pieceRateOptions: [],
+  pieceRateLoadedFactoryId: '',
+  pieceRateLoading: false,
+  pieceRateLoadError: '',
+  pieceRateMissing: false,
+  editingLegacyWorkOrder: false,
   employeeList: [],
   modeList: [],
   claimProgress: null,
@@ -353,6 +434,107 @@ const loadCategoryList = async () => {
   data.categoryList = res?.data || []
 }
 
+// 仅编辑历史工单时手填款式；工作类型由用户选择，计件项只负责款式和工厂账单口径。
+const isLegacyWorkOrder = computed(
+  () => data.workOrderDialogMode === 1 && data.editingLegacyWorkOrder
+)
+
+const selectedPieceRate = computed(() => {
+  if (!workOrderFormModel.pieceRateId) return null
+  return (
+    data.pieceRateOptions.find(item => String(item.id) === String(workOrderFormModel.pieceRateId)) ||
+    null
+  )
+})
+
+const pieceRatePlaceholder = computed(() => {
+  if (!workOrderFormModel.factoryId) return '请先选择成衣厂'
+  if (data.pieceRateLoading) return '正在加载款式编号与成衣厂账单…'
+  if (data.pieceRateLoadError) return '款式编号与成衣厂账单加载失败'
+  if (!data.pieceRateOptions.length) return '暂无可选的款式编号与成衣厂账单'
+  return '选择款式与计件类型'
+})
+
+const workOrderAmountText = computed(() => {
+  if (!selectedPieceRate.value) return '—'
+  const input = workOrderFormModel.quantity
+  if (input === '' || input === null || input === undefined) return '—'
+  const quantity = Number(input)
+  if (!Number.isFinite(quantity) || quantity < 0) return '—'
+  const actualQuantity = doubleQuantity.value && data.workOrderDialogMode === 0 ? quantity * 2 : quantity
+  return formatMoney(Number(selectedPieceRate.value.price) * actualQuantity)
+})
+
+// 每次选厂有一个递增序号，晚回来的旧请求不能覆盖当前工厂的选项。
+let pieceRateRequestSeq = 0
+
+const clearPieceRateOptions = () => {
+  pieceRateRequestSeq++
+  data.pieceRateOptions = []
+  data.pieceRateLoadedFactoryId = ''
+  data.pieceRateLoading = false
+  data.pieceRateLoadError = ''
+  data.pieceRateMissing = false
+}
+
+/**
+ * 拉取所选成衣厂仍在使用的计件项。
+ * 编辑已关联计件项的工单时传入原计件项 ID，用于核对它是否仍属于当前工厂。
+ */
+const loadPieceRateOptions = async (factoryId, selectedId = '') => {
+  clearPieceRateOptions()
+  if (!factoryId) return
+  const requestSeq = pieceRateRequestSeq
+  data.pieceRateLoading = true
+  try {
+    const { data: res } = await queryWorkOrderPieceRateOptions(factoryId)
+    if (requestSeq !== pieceRateRequestSeq) return
+    if (res?.status !== 200) {
+      data.pieceRateLoadError = res?.message || '款式编号与成衣厂账单加载失败，请重试'
+      return
+    }
+    data.pieceRateOptions = Array.isArray(res.data) ? res.data : []
+    data.pieceRateLoadedFactoryId = factoryId
+    if (selectedId) {
+      const matched = data.pieceRateOptions.some(item => String(item.id) === String(selectedId))
+      data.pieceRateMissing = !matched
+      if (matched) {
+        const selected = data.pieceRateOptions.find(item => String(item.id) === String(selectedId))
+        workOrderFormModel.pieceRateId = selected.id
+        workOrderFormModel.styleNumber = selected.styleNumber || ''
+      } else {
+        workOrderFormModel.pieceRateId = ''
+      }
+    }
+  } catch (error) {
+    if (requestSeq !== pieceRateRequestSeq) return
+    data.pieceRateLoadError = error?.message || '款式编号与成衣厂账单加载失败，请检查网络后重试'
+  } finally {
+    if (requestSeq === pieceRateRequestSeq) data.pieceRateLoading = false
+  }
+}
+
+const retryPieceRateOptions = () => {
+  if (!workOrderFormModel.factoryId) return
+  loadPieceRateOptions(workOrderFormModel.factoryId, workOrderFormModel.pieceRateId)
+}
+
+/**
+ * 工厂变了，原计件项不再适用，必须重新选择；工作类型保持不变，同时作废旧工厂尚未返回的请求。
+ */
+const onWorkOrderFactoryChange = factoryId => {
+  workOrderFormModel.pieceRateId = ''
+  workOrderFormModel.styleNumber = ''
+  clearPieceRateOptions()
+  if (factoryId && !isLegacyWorkOrder.value) loadPieceRateOptions(factoryId)
+}
+
+const onPieceRateChange = pieceRateId => {
+  const rate = data.pieceRateOptions.find(item => String(item.id) === String(pieceRateId))
+  workOrderFormModel.styleNumber = rate?.styleNumber || ''
+  data.pieceRateMissing = false
+}
+
 const loadEmployeeList = async () => {
   const { data: res } = await queryEmployees()
   data.employeeList = res?.data || []
@@ -447,9 +629,9 @@ const createWorkOrder = async () => {
   const quantity = doubleQuantity.value ? inputQuantity * 2 : inputQuantity
   const payload = {
     factoryId: workOrderFormModel.factoryId,
-    number: workOrderFormModel.number,
-    styleNumber: workOrderFormModel.styleNumber,
     categoryId: workOrderFormModel.categoryId,
+    pieceRateId: workOrderFormModel.pieceRateId,
+    number: workOrderFormModel.number,
     quantity,
     createdDate: workOrderFormModel.createdDate
   }
@@ -473,11 +655,15 @@ const modifyWorkOrder = async () => {
   const payload = {
     id: workOrderFormModel.id,
     factoryId: workOrderFormModel.factoryId,
-    number: workOrderFormModel.number,
-    styleNumber: workOrderFormModel.styleNumber,
     categoryId: workOrderFormModel.categoryId,
+    number: workOrderFormModel.number,
     quantity: Number(workOrderFormModel.quantity),
     createdDate: workOrderFormModel.createdDate
+  }
+  if (isLegacyWorkOrder.value) {
+    payload.styleNumber = workOrderFormModel.styleNumber
+  } else {
+    payload.pieceRateId = workOrderFormModel.pieceRateId
   }
   const { data: res } = await updateWorkOrder(payload)
   if (res.status === 200) {
@@ -490,7 +676,12 @@ const modifyWorkOrder = async () => {
 }
 
 const removeWorkOrder = async row => {
-  const confirmed = await confirmDelete(`确定删除「${row.factoryName || '该厂'} · ${row.styleNumber || '该款式'}」这条工单吗？`)
+  const linkedBillTip = row.autoBillId
+    ? Number(row.autoBillSettlementStatus) === 1
+      ? `该工单的自动账单（${formatMoney(row.autoBillAmount)}）已结清，需先撤销结清后才能删除。`
+      : `删除后，其自动生成的账单（${formatMoney(row.autoBillAmount)}）也会一并删除。`
+    : ''
+  const confirmed = await confirmDelete(`确定删除「${row.factoryName || '该厂'} · ${row.styleNumber || '该款式'}」这条工单吗？${linkedBillTip}`)
   if (!confirmed) return
   const { data: res } = await deleteWorkOrder(row.id)
   if (res.status === 200) {
@@ -525,6 +716,7 @@ const claimSubmitKey = ref('')
 const workOrderFormInit = {
   id: '',
   factoryId: '',
+  pieceRateId: '',
   number: '',
   styleNumber: '',
   categoryId: '',
@@ -539,6 +731,8 @@ const workOrderFormModel = reactive({ ...workOrderFormInit })
 const openCreateWorkOrderDialog = () => {
   doubleQuantity.value = false
   workOrderSubmitKey.value = newSubmitKey()
+  data.editingLegacyWorkOrder = false
+  clearPieceRateOptions()
   openCreateDialog(
     workOrderFormModel,
     workOrderFormInit,
@@ -552,9 +746,13 @@ const openCreateWorkOrderDialog = () => {
  * 打开编辑工单弹窗。
  */
 const openEditWorkOrderDialog = workOrder => {
+  clearPieceRateOptions()
+  const hasPieceRate = workOrder.pieceRateId !== null && workOrder.pieceRateId !== undefined && workOrder.pieceRateId !== ''
+  data.editingLegacyWorkOrder = !hasPieceRate
   Object.assign(workOrderFormModel, {
     id: workOrder.id,
     factoryId: workOrder.factoryId,
+    pieceRateId: hasPieceRate ? workOrder.pieceRateId : '',
     number: workOrder.number,
     styleNumber: workOrder.styleNumber,
     categoryId: workOrder.categoryId,
@@ -563,6 +761,7 @@ const openEditWorkOrderDialog = workOrder => {
   })
   data.workOrderDialogMode = 1
   data.editWorkOrderDialogVisible = true
+  if (hasPieceRate) loadPieceRateOptions(workOrder.factoryId, workOrder.pieceRateId)
 }
 
 /**
@@ -570,6 +769,8 @@ const openEditWorkOrderDialog = workOrder => {
  */
 const closeWorkOrderDialog = () => {
   doubleQuantity.value = false
+  clearPieceRateOptions()
+  data.editingLegacyWorkOrder = false
   resetReactiveForm(workOrderFormModel, workOrderFormInit, workOrderFormRef)
   data.workOrderDialogMode = 0
   data.editWorkOrderDialogVisible = false
@@ -701,6 +902,7 @@ const onlyNumberRule = {
 
 const workOrderFormRules = reactive({
   factoryId: [{ required: true, message: '请选择工厂', trigger: 'change' }],
+  pieceRateId: [{ required: true, message: '请选择款式编号与成衣厂账单', trigger: 'change' }],
   number: [{ required: true, message: '请输入床号', trigger: 'blur' }],
   styleNumber: [{ required: true, message: '请输入款式编号', trigger: 'blur' }],
   categoryId: [{ required: true, message: '请选择工作类型', trigger: 'change' }],
@@ -788,6 +990,114 @@ useDialogShortcuts({
 </script>
 
 <style scoped>
+.rate-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--admin-text-secondary, #64748b);
+}
+
+.rate-hint.is-warning {
+  color: #b45309;
+}
+
+.rate-hint.is-error {
+  color: #dc2626;
+}
+
+.rate-hint .el-button {
+  flex: none;
+  height: auto;
+  padding: 0;
+  font-size: 12px;
+}
+
+.rate-preview {
+  margin: -2px 0 18px;
+  padding: 14px 16px;
+  border: 1px solid #bfdbfe;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #f8fbff 0%, #eff6ff 100%);
+}
+
+.rate-preview.is-pending {
+  border-color: var(--admin-border, #e2e8f0);
+  background: var(--admin-bg-soft, #f8fafc);
+}
+
+.rate-preview__meta,
+.rate-preview__metrics {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.rate-preview__meta > div,
+.rate-preview__metrics > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.rate-preview span {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--admin-text-secondary, #64748b);
+}
+
+.rate-preview strong {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--admin-text-primary, #1e293b);
+  overflow-wrap: anywhere;
+}
+
+.rate-preview.is-pending .rate-preview__meta strong {
+  font-size: 13px;
+  font-weight: 400;
+  color: #94a3b8;
+}
+
+.rate-preview__metrics {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed #bfdbfe;
+}
+
+.rate-preview__metrics strong {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  color: #1d4ed8;
+}
+
+.rate-preview__metrics > div:last-child strong {
+  color: #b45309;
+}
+
+.rate-preview__tip {
+  margin: 9px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--admin-text-secondary, #64748b);
+}
+
+.legacy-workorder-tip {
+  margin-bottom: 18px;
+  height: auto;
+}
+
+.legacy-workorder-tip :deep(.el-alert__title) {
+  line-height: 1.6;
+  white-space: normal;
+}
+
 .claim-progress {
   display: block;
   font-size: 13px;
