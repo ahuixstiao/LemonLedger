@@ -66,13 +66,13 @@
         </el-form-item>
 
         <template v-if="!isLegacyWorkOrder">
-          <el-form-item label="款式编号与成衣厂账单" prop="pieceRateId">
+          <el-form-item label="款式编号与构建账单" prop="pieceRateId">
             <el-select
               filterable
               v-model="workOrderFormModel.pieceRateId"
               :loading="data.pieceRateLoading"
               :disabled="!workOrderFormModel.factoryId || data.pieceRateLoading || !data.pieceRateOptions.length"
-              :placeholder="pieceRatePlaceholder"
+              placeholder="请选择款式编号"
               @change="onPieceRateChange"
             >
               <el-option
@@ -87,10 +87,10 @@
               <el-button link type="primary" @click="retryPieceRateOptions">重试</el-button>
             </div>
             <div v-else-if="data.pieceRateLoadedFactoryId === workOrderFormModel.factoryId && data.pieceRateLoadedFactoryId !== '' && !data.pieceRateLoading && !data.pieceRateOptions.length" class="rate-hint is-warning">
-              该成衣厂还没有可选的款式编号与成衣厂账单，请先到后台「成衣厂计件单价」配置。
+              该成衣厂还没有可选的款式编号与构建账单，请先到后台「成衣厂计件单价」配置。
             </div>
             <div v-else-if="data.pieceRateMissing" class="rate-hint is-error">
-              原工单选择的款式编号与成衣厂账单已不可用，请重新选择。
+              原工单选择的款式编号与构建账单已不可用，请重新选择。
             </div>
           </el-form-item>
 
@@ -131,7 +131,7 @@
           type="info"
           :closable="false"
           show-icon
-          title="这是尚未选择款式编号与成衣厂账单的历史工单，仍可修改原有信息；本次修改不会自动补记账单。"
+          title="这是尚未选择款式编号与构建账单的历史工单，仍可修改原有信息；本次修改不会自动补记账单。"
         />
 
         <el-form-item label="床号" prop="number">
@@ -447,14 +447,6 @@ const selectedPieceRate = computed(() => {
   )
 })
 
-const pieceRatePlaceholder = computed(() => {
-  if (!workOrderFormModel.factoryId) return '请先选择成衣厂'
-  if (data.pieceRateLoading) return '正在加载款式编号与成衣厂账单…'
-  if (data.pieceRateLoadError) return '款式编号与成衣厂账单加载失败'
-  if (!data.pieceRateOptions.length) return '暂无可选的款式编号与成衣厂账单'
-  return '选择款式与计件类型'
-})
-
 const workOrderAmountText = computed(() => {
   if (!selectedPieceRate.value) return '—'
   const input = workOrderFormModel.quantity
@@ -490,7 +482,7 @@ const loadPieceRateOptions = async (factoryId, selectedId = '') => {
     const { data: res } = await queryWorkOrderPieceRateOptions(factoryId)
     if (requestSeq !== pieceRateRequestSeq) return
     if (res?.status !== 200) {
-      data.pieceRateLoadError = res?.message || '款式编号与成衣厂账单加载失败，请重试'
+      data.pieceRateLoadError = res?.message || '款式编号与构建账单加载失败，请重试'
       return
     }
     data.pieceRateOptions = Array.isArray(res.data) ? res.data : []
@@ -508,7 +500,7 @@ const loadPieceRateOptions = async (factoryId, selectedId = '') => {
     }
   } catch (error) {
     if (requestSeq !== pieceRateRequestSeq) return
-    data.pieceRateLoadError = error?.message || '款式编号与成衣厂账单加载失败，请检查网络后重试'
+    data.pieceRateLoadError = error?.message || '款式编号与构建账单加载失败，请检查网络后重试'
   } finally {
     if (requestSeq === pieceRateRequestSeq) data.pieceRateLoading = false
   }
@@ -902,7 +894,7 @@ const onlyNumberRule = {
 
 const workOrderFormRules = reactive({
   factoryId: [{ required: true, message: '请选择工厂', trigger: 'change' }],
-  pieceRateId: [{ required: true, message: '请选择款式编号与成衣厂账单', trigger: 'change' }],
+  pieceRateId: [{ required: true, message: '请选择款式编号', trigger: 'change' }],
   number: [{ required: true, message: '请输入床号', trigger: 'blur' }],
   styleNumber: [{ required: true, message: '请输入款式编号', trigger: 'blur' }],
   categoryId: [{ required: true, message: '请选择工作类型', trigger: 'change' }],
