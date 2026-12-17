@@ -1,7 +1,7 @@
 <template>
   <div class="admin-page">
     <AdminPageHeader
-      title="员工产能排行"
+      title="员工产量排行"
       desc="按员工统计这段时间做了多少件、拿了多少工资、出了几天勤，默认看最近 30 天。"
       :count="data.rows.length"
       count-label="人"

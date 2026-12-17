@@ -1,7 +1,7 @@
 <template>
   <div class="admin-page">
     <AdminPageHeader
-      title="账单结算"
+      title="货款结算"
       desc="每次导出成衣厂账单都会自动留一份快照；在这里登记已付金额，就知道哪一批结清了、还欠多少。"
       :count="data.total"
       count-label="张结算单">

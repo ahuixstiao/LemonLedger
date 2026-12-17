@@ -1,7 +1,7 @@
 <template>
   <div class="admin-page">
     <AdminPageHeader
-      title="工作方式"
+      title="加工方式"
       desc="工作方式用于区分压花、刮胶等计件口径，员工计件单价按它来归类。"
       :count="data.total"
       count-label="种工作方式"

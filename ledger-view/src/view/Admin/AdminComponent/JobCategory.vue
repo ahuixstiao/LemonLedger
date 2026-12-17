@@ -1,7 +1,7 @@
 <template>
   <div class="admin-page">
     <AdminPageHeader
-      title="工作类型"
+      title="工种"
       desc="工作类型是账单、单价和工单共用的字典。新增后会自动出现在各个下拉框里，建议保持命名简短一致。"
       :count="data.total"
       count-label="个工作类型"

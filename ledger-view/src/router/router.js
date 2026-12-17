@@ -39,7 +39,7 @@ const routes = [
         path: 'factoryList',
         component: () => import('../view/Admin/AdminComponent/FactoryList.vue'),
         meta: {
-          title: '成衣厂列表',
+          title: '成衣厂档案',
           desc: '维护合作成衣厂的基础信息，账单和毛利都按厂名归集。'
         }
       },
@@ -63,7 +63,7 @@ const routes = [
         path: 'reconcile',
         component: () => import('../view/Admin/AdminComponent/Reconcile.vue'),
         meta: {
-          title: '账单与认领对账',
+          title: '数量对账',
           desc: '把成衣厂报的账单数量和员工认领数量放在一起对比；不选日期时默认看本月 1 号到今天。'
         }
       },
@@ -71,7 +71,7 @@ const routes = [
         path: 'settlement',
         component: () => import('../view/Admin/AdminComponent/Settlement.vue'),
         meta: {
-          title: '账单结算',
+          title: '货款结算',
           desc: '导出账单时自动留快照，在这里登记已付金额与结清状态。'
         }
       },
@@ -87,7 +87,7 @@ const routes = [
         path: 'employeeRank',
         component: () => import('../view/Admin/AdminComponent/EmployeeRank.vue'),
         meta: {
-          title: '员工产能',
+          title: '员工产量排行',
           desc: '谁做得多、谁做得值钱，按员工看这段时间的产出。'
         }
       },
@@ -127,7 +127,7 @@ const routes = [
         path: 'jobCategoryList',
         component: () => import('../view/Admin/AdminComponent/JobCategory.vue'),
         meta: {
-          title: '工作类型',
+          title: '工种',
           desc: '工作类型是账单、单价和工单共用的字典，新增后立即出现在下拉框里。'
         }
       },
@@ -135,7 +135,7 @@ const routes = [
         path: 'jobModeList',
         component: () => import('../view/Admin/AdminComponent/JobMode.vue'),
         meta: {
-          title: '工作方式',
+          title: '加工方式',
           desc: '工作方式用于区分压花、刮胶等计件口径，和员工计件单价绑定。'
         }
       },

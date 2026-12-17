@@ -103,37 +103,43 @@ const router = useRouter()
 const userInfo = ref(null)
 
 /**
- * 菜单按业务分组：先看账单和毛利，再维护基础档案，最后是单价。
- * 这样从「今天要核账」到「改一个单价」的动线更短。
+ * 菜单按业务分组：看数据的、记账单的、定工价的、填档案的，最后是系统。
+ * 名字要和页面大标题一致：工作类型 → 工种（小花/裤页等花型部位），
+ * 工作方式 → 加工方式（压花/刮胶），结算的是货款而不是件数。
  */
 const menuGroups = [
   {
-    title: '账单与统计',
+    title: '统计看板',
     items: [
       { label: '数据看板', path: '/admin/dashboard', icon: DataBoard },
-      { label: '成衣厂账单', path: '/admin/factoryBillList', icon: Tickets },
       { label: '毛利统计', path: '/admin/grossProfit', icon: TrendCharts },
-      { label: '账单对账', path: '/admin/reconcile', icon: DataAnalysis },
-      { label: '员工产能', path: '/admin/employeeRank', icon: Trophy },
-      { label: '账单结算', path: '/admin/settlement', icon: Money },
+      { label: '员工产量排行', path: '/admin/employeeRank', icon: Trophy }
+    ]
+  },
+  {
+    title: '账单往来',
+    items: [
+      { label: '成衣厂账单', path: '/admin/factoryBillList', icon: Tickets },
+      { label: '数量对账', path: '/admin/reconcile', icon: DataAnalysis },
+      { label: '货款结算', path: '/admin/settlement', icon: Money },
       { label: '模具费用', path: '/admin/moldFeeList', icon: Suitcase }
+    ]
+  },
+  {
+    title: '款式与工价',
+    items: [
+      { label: '成衣厂款式', path: '/admin/factoryStyleList', icon: Collection },
+      { label: '成衣厂计件单价', path: '/admin/factoryPieceRateList', icon: PriceTag },
+      { label: '员工计件单价', path: '/admin/jobPieceRateList', icon: Money }
     ]
   },
   {
     title: '基础档案',
     items: [
       { label: '员工档案', path: '/admin/jobList', icon: User },
-      { label: '成衣厂列表', path: '/admin/factoryList', icon: OfficeBuilding },
-      { label: '工作类型', path: '/admin/jobCategoryList', icon: CollectionTag },
-      { label: '工作方式', path: '/admin/jobModeList', icon: Operation }
-    ]
-  },
-  {
-    title: '计件单价',
-    items: [
-      { label: '成衣厂款式', path: '/admin/factoryStyleList', icon: Collection },
-      { label: '成衣厂计件单价', path: '/admin/factoryPieceRateList', icon: PriceTag },
-      { label: '员工计件单价', path: '/admin/jobPieceRateList', icon: Money }
+      { label: '成衣厂档案', path: '/admin/factoryList', icon: OfficeBuilding },
+      { label: '工种', path: '/admin/jobCategoryList', icon: CollectionTag },
+      { label: '加工方式', path: '/admin/jobModeList', icon: Operation }
     ]
   },
   {
@@ -280,7 +286,7 @@ async function handleUserCommand(command) {
 .admin-nav {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 14px; /* 五组菜单：组间距略收紧，900 高的屏幕刚好不用滚动 */
 }
 
 .admin-nav__group {

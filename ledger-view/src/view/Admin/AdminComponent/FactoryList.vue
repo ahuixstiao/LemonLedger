@@ -1,7 +1,7 @@
 <template>
   <div class="admin-page">
     <AdminPageHeader
-      title="成衣厂列表"
+      title="成衣厂档案"
       desc="维护合作成衣厂的基础信息。账单、计件单价和毛利统计都按这里的厂名归集。"
       :count="data.total"
       count-label="家工厂"

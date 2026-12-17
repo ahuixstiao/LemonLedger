@@ -1,7 +1,7 @@
 <template>
   <div class="admin-page">
     <AdminPageHeader
-      title="账单与认领对账"
+      title="数量对账"
       desc="成衣厂报的账单数量，和员工实际认领的数量放在同一行对比；差额 = 账单数量 - 实际完成数量，正数是还没做完，负数是做超了。"
       :count="filteredData.length"
       count-label="张床"
