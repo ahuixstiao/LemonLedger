@@ -152,3 +152,16 @@
 - 说明：「已配价工种」「工种」等叫法沿用页面里既有的「已配价工种」用词；工序字典（小花、大花、裤页、裤头、机头、前袋、后袋…）本质是花型/部位，纯名录仍存在 `job_category` 表，未改表名与字段。
 
 验证（Chrome/Edge 无头浏览器，临时 QA 账号，测完已删）：1440×1000 下 5 组 15 项全部显示且导航无滚动条；`/admin/dashboard`、`reconcile`、`settlement`、`employeeRank`、`factoryList`、`jobCategoryList`、`jobModeList`、`grossProfit`、`factoryStyleList`、`factoryPieceRateList`、`jobPieceRateList` 面包屑、页面大标题、左侧高亮项逐一核对一致，控制台无报错；1440×900 侧栏不滚动（scrollHeight = clientHeight = 868）。纯前端改动，构建 `dist` 由 nginx 直接挂载生效，后端与镜像 2.32 未变。
+
+## 52. 修「数据库备份」页的过期警告被压扁裁切（2026-12-17）
+
+反馈：后台数据库备份页面的警告信息样式显示不全，被上下挤压、裁掉。经用户确认后按最小改动修复。
+
+- 现象：触发「最近一次备份已经超过 36 小时」警告时，橙色警告条只剩一条细横条，告警图标、标题和两行说明都被上下裁切，文案不可读。
+- 根因：`Backup.vue` 的根容器 `.admin-page` 是 `height: 100%` 的纵向 flex；Element Plus 的 `.el-alert` 默认 `flex: 0 1 auto`，又自带 `overflow: hidden`，而它的自动最小高度为 0，内容总高超出页面容器时只有警告条在吸收负空间。修复前无头 Edge 实测（14 份备份）：1440×900 下警告条被压到 16px（只剩上下各 8px 内边距），`scrollHeight = 40 > clientHeight = 16`，内部标题 + 说明实际占 47px，上下各溢出 15.5px 被裁掉；1920×1080 下同样被压到 16px。
+- 改法：只改 `ledger-view/src/view/Admin/AdminComponent/Backup.vue`，在 `.backup-alert` 加 `flex-shrink: 0;`，让警告条不参与收缩、按内容撑开完整高度；页面继续由现有的 `.admin-content`（窄屏为窗口）纵向滚动。未改公共样式、其他页面、子项顺序、后端、数据库和镜像（仍为 2.32）。
+- 验证（`npm run build` 后由无头 Edge 加载 nginx 实际提供的 `dist`，不注入任何样式；仅用 Playwright 路由拦截返回 `stale: true` + 14 份备份的接口数据，因当天已有新备份、真实接口当前不会触发警告，未改动任何真实数据）：
+  - 1440×900 / 1920×1080：警告条高 63px，说明 1 行；1366×768 / 1280×720 / 1024×768 / 768×1024：高 82px，说明正常折成 2 行；390×844：高 120px，说明正常折成 4 行。所有尺寸下 `scrollHeight = clientHeight`，图标、标题、完整说明均位于警告框内，无横向溢出，控制台无报错。
+  - 滚动到底后，底部「自动备份是怎么跑的」「要恢复某一天」两张说明卡片完整可见，与警告条及上方表格无重叠。
+  - `stale: false`（不显示警告）与仅 3 份备份时布局正常；构建产物 `Backup-C7SRiR6s.css` 已包含 `flex-shrink: 0`，由 nginx 直接生效。
+

@@ -148,6 +148,8 @@ onMounted(fetchList)
 .backup-alert {
   margin-bottom: 14px;
   border-radius: 12px;
+  /* 页面是定高纵向 flex，警告条默认可收缩且 overflow:hidden，会被压扁裁掉文案；禁止它参与收缩，超出部分交给外层滚动 */
+  flex-shrink: 0;
 }
 
 .stat-grid {
