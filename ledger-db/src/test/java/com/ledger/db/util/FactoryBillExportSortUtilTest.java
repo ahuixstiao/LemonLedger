@@ -60,7 +60,7 @@ class FactoryBillExportSortUtilTest {
                 List.of("desc", "asc", "DESC")
         );
 
-        assertEquals(List.of("fb.number", FactoryBillExportSortUtil.CREATED_MONTH_COLUMN, "fb.bill"), resolvedSort.getColumns());
+        assertEquals(List.of("b.number", FactoryBillExportSortUtil.CREATED_MONTH_COLUMN, "fb.bill"), resolvedSort.getColumns());
         assertEquals(List.of("desc", "asc", "desc"), resolvedSort.getDirections());
     }
 }

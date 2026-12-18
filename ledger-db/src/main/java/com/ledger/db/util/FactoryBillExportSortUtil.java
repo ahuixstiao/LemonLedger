@@ -20,7 +20,7 @@ public final class FactoryBillExportSortUtil {
 
     private static final Map<String, String> ALLOWED_SORT_COLUMNS = Map.of(
             "factoryName", "factory.factory_name",
-            "number", "fb.number",
+            "number", "b.number",
             "styleNumber", "fq.style_number",
             "category", "fjc.category",
             "quantity", "fb.quantity",

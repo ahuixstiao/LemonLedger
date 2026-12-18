@@ -9,10 +9,10 @@ import com.ledger.common.exception.BizException;
 import com.ledger.common.result.Result;
 import com.ledger.common.util.BillFileNameUtil;
 import com.ledger.common.util.MoneyUtil;
-import com.ledger.db.entity.FactoryBill;
 import com.ledger.db.entity.Factory;
 import com.ledger.db.entity.FactoryMoldFee;
 import com.ledger.db.entity.dto.FactoryBillDto;
+import com.ledger.db.entity.dto.FactoryBillSaveDto;
 import com.ledger.db.service.factory.IFactoryBillService;
 import com.ledger.db.service.factory.IFactoryMoldFeeService;
 import com.ledger.db.service.factory.IFactoryService;
@@ -272,7 +272,7 @@ public class FactoryBillController {
      */
     @PostMapping
     public Result<Object> saveFactoryBillInfo(
-            @RequestBody FactoryBill bill,
+            @RequestBody FactoryBillSaveDto bill,
             @RequestParam(required = false, defaultValue = "false") boolean confirmDuplicate) {
         return factoryBillService.saveFactoryBillInfo(bill, confirmDuplicate);
     }
@@ -286,7 +286,7 @@ public class FactoryBillController {
     @PutMapping("/{id}")
     public Result<Object> updateFactoryBillInfo(
             @PathVariable Integer id,
-            @RequestBody FactoryBill bill,
+            @RequestBody FactoryBillSaveDto bill,
             @RequestParam(required = false, defaultValue = "false") boolean confirmDuplicate) {
         bill.setId(id);
         return factoryBillService.updateFactoryBillInfo(bill, confirmDuplicate);

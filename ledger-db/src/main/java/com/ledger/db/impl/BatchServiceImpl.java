@@ -54,7 +54,7 @@ public class BatchServiceImpl extends LedgerServiceImpl<BatchMapper, Batch> impl
         number = trimToEmpty(number);
         styleNumber = trimToEmpty(styleNumber);
 
-        Batch exists = findBatch(factoryId, number, styleNumber);
+        Batch exists = findExisting(factoryId, number, styleNumber);
         if (exists != null) {
             return exists;
         }
@@ -70,7 +70,7 @@ public class BatchServiceImpl extends LedgerServiceImpl<BatchMapper, Batch> impl
             }
             return batch;
         } catch (DuplicateKeyException exception) {
-            Batch created = findBatch(factoryId, number, styleNumber);
+            Batch created = findExisting(factoryId, number, styleNumber);
             if (created == null) {
                 throw new BizException("新建床失败：同一张床正在被另一处录入，请重试", exception);
             }
@@ -79,7 +79,7 @@ public class BatchServiceImpl extends LedgerServiceImpl<BatchMapper, Batch> impl
     }
 
     /**
-     * 改床号/款式，同时刷新工单、账单、工作记录上的冗余列。
+     * 改床号/款式，同时刷新工单、工作记录上的冗余列。
      *
      * <p>目标 (厂, 床号, 款式) 已经被另一张床占着时，不再报错：直接复用那张床，
      * 让调用方把单据挪过去。这样「编辑账单/工单时换了个款式」不会被卡住，
@@ -92,7 +92,7 @@ public class BatchServiceImpl extends LedgerServiceImpl<BatchMapper, Batch> impl
         number = trimToEmpty(number);
         styleNumber = trimToEmpty(styleNumber);
 
-        Batch sameBatch = findBatch(factoryId, number, styleNumber);
+        Batch sameBatch = findExisting(factoryId, number, styleNumber);
         if (sameBatch != null) {
             // 已经是自己，或者同号同款的另一张床：两种情况都直接用它
             return sameBatch;
@@ -113,7 +113,6 @@ public class BatchServiceImpl extends LedgerServiceImpl<BatchMapper, Batch> impl
 
         batchMapper.updateJobBatchInfo(batchId, factoryId, number, styleNumber);
         batchMapper.updateWorkOrderBatchInfo(batchId, factoryId, number, styleNumber);
-        batchMapper.updateBillBatchInfo(batchId, factoryId, number);
         return batch;
     }
 
@@ -185,13 +184,15 @@ public class BatchServiceImpl extends LedgerServiceImpl<BatchMapper, Batch> impl
     }
 
     /**
-     * 查 (厂, 床号, 款式) 对应的床；床号前后空格统一去掉再比
+     * 查 (厂, 床号, 款式) 对应的床；床号、款式前后空格统一去掉再比
      */
-    private Batch findBatch(Integer factoryId, String number, String styleNumber) {
+    @Override
+    @Transactional(readOnly = true)
+    public Batch findExisting(Integer factoryId, String number, String styleNumber) {
         return getOne(Wrappers.<Batch>lambdaQuery()
                 .eq(Batch::getFactoryId, factoryId)
-                .eq(Batch::getNumber, number)
-                .eq(Batch::getStyleNumber, styleNumber)
+                .eq(Batch::getNumber, trimToEmpty(number))
+                .eq(Batch::getStyleNumber, trimToEmpty(styleNumber))
                 .last("limit 1"), false);
     }
 

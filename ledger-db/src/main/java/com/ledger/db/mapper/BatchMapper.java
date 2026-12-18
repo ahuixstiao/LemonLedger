@@ -53,16 +53,4 @@ public interface BatchMapper extends BaseMapper<Batch> {
                                  @Param("number") String number,
                                  @Param("styleNumber") String styleNumber);
 
-    /**
-     * 同步账单上的冗余列（账单没有款式编号列，款式从计件单价来）
-     *
-     * @param batchId   床ID
-     * @param factoryId 成衣厂ID
-     * @param number    床号
-     * @return 影响行数
-     */
-    @Update("UPDATE factory_bill SET factory_id = #{factoryId}, number = #{number} WHERE batch_id = #{batchId}")
-    int updateBillBatchInfo(@Param("batchId") Integer batchId,
-                            @Param("factoryId") Integer factoryId,
-                            @Param("number") String number);
 }

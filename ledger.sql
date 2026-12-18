@@ -96,9 +96,7 @@ DROP TABLE IF EXISTS `factory_bill`;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `factory_bill` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
-  `factory_id` int NOT NULL COMMENT '成衣厂ID',
-  `number` varchar(32) NOT NULL COMMENT '床号',
-  `batch_id` int DEFAULT NULL COMMENT '床ID，关联 batch.id',
+  `batch_id` int DEFAULT NULL COMMENT '床ID，关联 batch.id；成衣厂、床号、款式以该床为准',
   `piece_rate_id` int DEFAULT NULL COMMENT '报价ID，关联factory_quotation.id',
   `quantity` int NOT NULL COMMENT '数量',
   `bill` decimal(8,2) DEFAULT NULL COMMENT '本床账单',
@@ -108,9 +106,7 @@ CREATE TABLE `factory_bill` (
   `flag` tinyint(1) NOT NULL DEFAULT '0' COMMENT '删除状态 0否 1是',
   `remark` varchar(255) DEFAULT NULL COMMENT '备注',
   PRIMARY KEY (`id`),
-  KEY `factory_bill_number_index` (`number`),
   KEY `idx_factory_bill_quotation_id` (`piece_rate_id`),
-  KEY `factory_bill_factory_date_index` (`factory_id`,`created_date`),
   KEY `factory_bill_date_index` (`created_date`),
   KEY `factory_bill_batch_index` (`batch_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=4874 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='成衣厂账单表';
@@ -343,4 +339,3 @@ CREATE TABLE IF NOT EXISTS `sys_user` (
 -- 初始管理员账号：admin / admin123（首次登录后请及时修改）
 INSERT INTO `sys_user` (`username`, `password_hash`, `nickname`, `role`, `version`, `created_date`, `updated_date`, `flag`)
 VALUES ('admin', '$2a$10$B3bKyIXzN.QkV8npw.OAZ.X7ralWXyoxVObJzsUGOB8fMnFYiQ/Aq', '管理员', 'admin', 0, CURDATE(), CURDATE(), 0);
-

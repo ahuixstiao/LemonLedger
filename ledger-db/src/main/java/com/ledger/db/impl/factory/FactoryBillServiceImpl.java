@@ -15,6 +15,7 @@ import com.ledger.db.entity.FactoryPieceRate;
 import com.ledger.db.entity.FactoryStyle;
 import com.ledger.db.entity.JobWorkOrder;
 import com.ledger.db.entity.dto.FactoryBillDto;
+import com.ledger.db.entity.dto.FactoryBillSaveDto;
 import com.ledger.db.entity.dto.GrossTrendPointDTO;
 import com.ledger.db.mapper.FactoryBillMapper;
 import com.ledger.db.mapper.FactoryMapper;
@@ -131,79 +132,81 @@ public class FactoryBillServiceImpl extends LedgerServiceImpl<FactoryBillMapper,
     /**
      * 保存账单信息
      *
-     * @param bill 账单实体
+     * @param input 手工账单入参（成衣厂、床号用于定位计件项和床）
      * @return result
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public Result<Object> saveFactoryBillInfo(FactoryBill bill, boolean confirmDuplicate) {
-
-        // 手工录入只创建手工账单；来源字段不能由请求伪造，自动账单只能走工单保存流程
-        bill.setId(null);
-        bill.setVersion(0);
-        bill.setFlag(0);
-        bill.setBatchId(null);
-        bill.setUpdatedDate(null);
-        bill.setWorkOrderId(null);
-        bill.setSettlementStatus(0);
-
-        if (ObjectUtil.isNull(bill.getFactoryId())) {
+    public Result<Object> saveFactoryBillInfo(FactoryBillSaveDto input, boolean confirmDuplicate) {
+        if (ObjectUtil.isNull(input)) {
+            throw new BizException("参数为空");
+        }
+        Integer factoryId = input.getFactoryId();
+        if (ObjectUtil.isNull(factoryId)) {
             throw new BizException("请选择成衣厂");
         }
-        // 判重与写入必须在同一把工厂行锁下串行执行，否则并发保存会同时通过查重、各写入一条重复账单
-        lockFactoriesForDuplicateCheck(bill.getFactoryId(), bill.getFactoryId());
-
-        // 检查是否存在相同的账单信息（按工厂 + 床号 + 计件单价，在配置的天数窗口内判重）
-        if (!confirmDuplicate) {
-            String duplicateDateTips = BillDuplicateCheckUtil.findDuplicateBillDates(
-                    this,
-                    bill.getFactoryId(),
-                    bill.getNumber(),
-                    bill.getPieceRateId(),
-                    bill.getCreatedDate(),
-                    null,
-                    duplicateWindowDays
-            );
-            if (StrUtil.isNotBlank(duplicateDateTips)) {
-                throw new BizException("保存失败：在所选日期（" + bill.getCreatedDate() + "）前后"
-                        + duplicateWindowDays + "天内，已存在相同账单。重复日期：" + duplicateDateTips
-                        + "。如果确实是返工/补做，请确认后强制保存。");
-            }
-        }
-
-        // 计算账单价格（仅通过 pieceRateId + factoryId 关联计件单价）
-        if (ObjectUtil.isNull(bill.getPieceRateId())) {
-            throw new BizException("计件单价ID不能为空");
-        }
-        if (ObjectUtil.isNull(bill.getQuantity())) {
-            throw new BizException("数量不能为空");
-        }
-        if (bill.getQuantity() <= 0) {
-            throw new BizException("数量必须大于 0");
-        }
-        if (StrUtil.isBlank(bill.getNumber())) {
+        String number = StrUtil.trim(input.getNumber());
+        if (StrUtil.isBlank(number)) {
             throw new BizException("床号不能为空");
         }
+        Integer pieceRateId = input.getPieceRateId();
+        if (ObjectUtil.isNull(pieceRateId)) {
+            throw new BizException("计件单价ID不能为空");
+        }
+        Integer quantity = input.getQuantity();
+        if (ObjectUtil.isNull(quantity)) {
+            throw new BizException("数量不能为空");
+        }
+        if (quantity <= 0) {
+            throw new BizException("数量必须大于 0");
+        }
+
+        // 判重与写入必须在同一把工厂行锁下串行执行，否则并发保存会同时通过查重、各写入一条重复账单
+        lockFactoriesForDuplicateCheck(factoryId, factoryId);
+
+        // 款式、账单类型和单价均由所选计件项决定；账单不再重复保存工厂、床号
         FactoryPieceRate matchedPrice = factoryPieceRateService.lambdaQuery()
-                .eq(FactoryPieceRate::getId, bill.getPieceRateId())
-                .eq(FactoryPieceRate::getFactoryId, bill.getFactoryId())
+                .eq(FactoryPieceRate::getId, pieceRateId)
+                .eq(FactoryPieceRate::getFactoryId, factoryId)
                 .oneOpt()
                 .orElseThrow(() -> new BizException("找不到对应的成衣厂计件单价信息，请检查计件单价ID与工厂ID是否正确"));
         if (matchedPrice.getPrice() == null) {
             throw new BizException("该计件单价没有填写单价，无法计算账单金额");
         }
-
-        // 计算并保存账单价格：数量 × 单价，金额统一由 MoneyUtil 保留两位小数（四舍五入）。
-        // 原来这一段包在 try/catch 里，catch 之后直接 return Result.fail——
-        // 异常被吃掉，事务收不到异常不会回滚，日志里也没有堆栈。
-        bill.setBill(MoneyUtil.scale(
-                BigDecimal.valueOf(bill.getQuantity()).multiply(matchedPrice.getPrice())
-        ));
-
-        // 保存账单信息
-        // 床 = (厂, 床号, 款式)，款式从计件单价上取；账单只挂 batchId
         String styleNumber = resolveStyleNumber(matchedPrice);
-        Batch batch = batchService.findOrCreate(bill.getFactoryId(), bill.getNumber(), styleNumber);
+
+        // 检查是否存在相同的账单信息（按工厂 + 床号 + 款式 + 计件单价，在配置的天数窗口内判重）
+        if (!confirmDuplicate) {
+            String duplicateDateTips = BillDuplicateCheckUtil.findDuplicateBillDates(
+                    factoryBillMapper,
+                    factoryId,
+                    number,
+                    styleNumber,
+                    pieceRateId,
+                    input.getCreatedDate(),
+                    null,
+                    duplicateWindowDays
+            );
+            if (StrUtil.isNotBlank(duplicateDateTips)) {
+                throw new BizException("保存失败：在所选日期（" + input.getCreatedDate() + "）前后"
+                        + duplicateWindowDays + "天内，已存在相同账单。重复日期：" + duplicateDateTips
+                        + "。如果确实是返工/补做，请确认后强制保存。");
+            }
+        }
+
+        // 手工录入只创建手工账单；来源、金额、结算状态等字段由服务端决定，不能由请求伪造
+        FactoryBill bill = new FactoryBill();
+        bill.setVersion(0);
+        bill.setFlag(0);
+        bill.setWorkOrderId(null);
+        bill.setSettlementStatus(0);
+        bill.setPieceRateId(pieceRateId);
+        bill.setQuantity(quantity);
+        bill.setCreatedDate(input.getCreatedDate());
+        bill.setBill(MoneyUtil.scale(BigDecimal.valueOf(quantity).multiply(matchedPrice.getPrice())));
+
+        // 床 = (厂, 床号, 款式)，款式从计件单价上取；账单只挂 batchId，厂名和床号读取时由床带出
+        Batch batch = batchService.findOrCreate(factoryId, number, styleNumber);
         bill.setBatchId(batch.getId());
 
         if (!save(bill)) {
@@ -263,21 +266,21 @@ public class FactoryBillServiceImpl extends LedgerServiceImpl<FactoryBillMapper,
     /**
      * 修改账单信息
      *
-     * @param bill 账单信息实体
+     * @param input 手工账单入参（未传的厂/床/计件项/数量/日期默认沿用原值）
      * @return result
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public Result<Object> updateFactoryBillInfo(FactoryBill bill, boolean confirmDuplicate) {
+    public Result<Object> updateFactoryBillInfo(FactoryBillSaveDto input, boolean confirmDuplicate) {
 
         // 判断传递过来的对象是否为空
-        if (ObjectUtil.isEmpty(bill) || bill.getId() == null) {
+        if (ObjectUtil.isEmpty(input) || input.getId() == null) {
             throw new BizException("参数为空");
         }
 
         // 查询原账单，避免更新时未传 factoryId/quantity 导致计算失败
         FactoryBill originalBill = lambdaQuery()
-                .eq(FactoryBill::getId, bill.getId())
+                .eq(FactoryBill::getId, input.getId())
                 .last("for update")
                 .one();
         if (ObjectUtil.isEmpty(originalBill)) {
@@ -288,34 +291,58 @@ public class FactoryBillServiceImpl extends LedgerServiceImpl<FactoryBillMapper,
         }
         // 已结清或已计入（未作废）结算单的账单一律锁死，要改先作废结算单
         assertBillNotLocked(originalBill, "修改");
-        // 手工修改不能把一张手工账单改成自动账单，结算状态也只由结算流程维护
-        bill.setWorkOrderId(null);
-        bill.setSettlementStatus(originalBill.getSettlementStatus());
 
-        Integer factoryId = ObjectUtil.defaultIfNull(bill.getFactoryId(), originalBill.getFactoryId());
-        Integer quantity = ObjectUtil.defaultIfNull(bill.getQuantity(), originalBill.getQuantity());
-        String number = ObjectUtil.defaultIfNull(bill.getNumber(), originalBill.getNumber());
-        Integer pieceRateId = ObjectUtil.defaultIfNull(bill.getPieceRateId(), originalBill.getPieceRateId());
-        LocalDate selectedDate = ObjectUtil.defaultIfNull(bill.getCreatedDate(), originalBill.getCreatedDate());
+        // 版本校验：客户端回传的版本号必须与库里当前版本一致，否则说明别人已经改过、这份表单已过期
+        if (input.getVersion() != null && !Objects.equals(input.getVersion(), originalBill.getVersion())) {
+            throw new BizException("修改账单失败：该账单已被其他人修改，请刷新后重试");
+        }
 
+        // 原账单的成衣厂、床号、款式统一从它关联的床读取；账单不再保存这些副本
+        Integer oldBatchId = originalBill.getBatchId();
+        Batch originalBatch = oldBatchId == null ? null : batchService.getById(oldBatchId);
+        if (originalBatch == null) {
+            throw new BizException("原账单未关联有效的床，无法修改，请核对数据");
+        }
+        Integer oldFactoryId = originalBatch.getFactoryId();
+        Integer factoryId = ObjectUtil.defaultIfNull(input.getFactoryId(), oldFactoryId);
+        String number = StrUtil.trim(ObjectUtil.defaultIfNull(input.getNumber(), originalBatch.getNumber()));
+        Integer pieceRateId = ObjectUtil.defaultIfNull(input.getPieceRateId(), originalBill.getPieceRateId());
+        Integer quantity = ObjectUtil.defaultIfNull(input.getQuantity(), originalBill.getQuantity());
+        LocalDate selectedDate = ObjectUtil.defaultIfNull(input.getCreatedDate(), originalBill.getCreatedDate());
+
+        if (StrUtil.isBlank(number)) {
+            throw new BizException("床号不能为空");
+        }
         if (ObjectUtil.isNull(pieceRateId)) {
             throw new BizException("计件单价ID不能为空");
         }
-
-        // 版本校验：客户端回传的版本号必须与库里当前版本一致，否则说明别人已经改过、这份表单已过期
-        if (bill.getVersion() != null && !Objects.equals(bill.getVersion(), originalBill.getVersion())) {
-            throw new BizException("修改账单失败：该账单已被其他人修改，请刷新后重试");
+        if (quantity == null) {
+            throw new BizException("数量不能为空");
         }
-        bill.setVersion(originalBill.getVersion());
+        if (quantity <= 0) {
+            throw new BizException("数量必须大于 0");
+        }
         // 判重与写入在同一把工厂行锁下串行执行（改厂时旧厂、新厂按 id 升序一起锁）
-        lockFactoriesForDuplicateCheck(originalBill.getFactoryId(), factoryId);
+        lockFactoriesForDuplicateCheck(oldFactoryId, factoryId);
+
+        // 仅按 pieceRateId 重新计算，禁止按款式编号/工作类型回退匹配
+        FactoryPieceRate matchedPrice = factoryPieceRateService.lambdaQuery()
+                .eq(FactoryPieceRate::getId, pieceRateId)
+                .eq(FactoryPieceRate::getFactoryId, factoryId)
+                .oneOpt()
+                .orElseThrow(() -> new BizException("找不到对应的成衣厂计件单价信息，请检查计件单价ID与工厂ID是否正确"));
+        if (matchedPrice.getPrice() == null) {
+            throw new BizException("该计件单价没有填写单价，无法计算账单金额");
+        }
+        String styleNumber = resolveStyleNumber(matchedPrice);
 
         // 修改时同样做重复校验（排除当前账单自身），确认过则跳过
         if (!confirmDuplicate) {
             String duplicateDateTips = BillDuplicateCheckUtil.findDuplicateBillDates(
-                    this,
+                    factoryBillMapper,
                     factoryId,
                     number,
+                    styleNumber,
                     pieceRateId,
                     selectedDate,
                     originalBill.getId(),
@@ -328,49 +355,31 @@ public class FactoryBillServiceImpl extends LedgerServiceImpl<FactoryBillMapper,
             }
         }
 
-        // 仅按 pieceRateId 重新计算，禁止按款式编号/工作类型回退匹配
-        FactoryPieceRate matchedPrice = factoryPieceRateService.lambdaQuery()
-                .eq(FactoryPieceRate::getId, pieceRateId)
-                .eq(FactoryPieceRate::getFactoryId, factoryId)
-                .oneOpt()
-                .orElseThrow(() -> new BizException("找不到对应的成衣厂计件单价信息，请检查计件单价ID与工厂ID是否正确"));
-        if (matchedPrice.getPrice() == null) {
-            throw new BizException("该计件单价没有填写单价，无法计算账单金额");
-        }
-        if (quantity == null) {
-            throw new BizException("数量不能为空");
-        }
-        if (quantity <= 0) {
-            throw new BizException("数量必须大于 0");
-        }
+        // 床号/款式/厂变了，先改床本身（它会同步工单和工作记录上的冗余列）；
+        // 账单仍只引用 batchId，跟随床的新厂/床号/款式。
+        // 目标床号+款式已经存在另一张床时，renameBatch 会直接返回那张床（把账单挪过去），不会报错
+        Integer batchId = batchService.renameBatch(oldBatchId, factoryId, number, styleNumber).getId();
 
-        // 回填 pieceRateId，保证账单与计件单价绑定一致
+        // 只更新业务可改字段；来源工单保持为空，结算状态只由结算流程维护
+        FactoryBill bill = new FactoryBill();
+        bill.setId(originalBill.getId());
+        bill.setVersion(originalBill.getVersion());
+        bill.setWorkOrderId(null);
+        bill.setSettlementStatus(originalBill.getSettlementStatus());
         bill.setPieceRateId(pieceRateId);
-
+        bill.setQuantity(quantity);
+        bill.setCreatedDate(selectedDate);
         // 数量乘以计件单价得出总账单，金额统一保留两位小数（四舍五入）
         bill.setBill(MoneyUtil.scale(BigDecimal.valueOf(quantity).multiply(matchedPrice.getPrice())));
-
-        // 床号/款式/厂变了，先改床本身（它会同步工单和工作记录上的冗余列）；
-        // 迁移前的老账单没有 batchId，这里补挂。
-        // 目标床号+款式已经存在另一张床时，renameBatch 会直接返回那张床（把账单挪过去），不会报错
-        Integer oldBatchId = originalBill.getBatchId();
-        Integer batchId = oldBatchId;
-        String styleNumber = resolveStyleNumber(matchedPrice);
-        if (batchId == null) {
-            batchId = batchService.findOrCreate(factoryId, number, styleNumber).getId();
-        } else {
-            batchId = batchService.renameBatch(batchId, factoryId, number, styleNumber).getId();
-        }
         bill.setBatchId(batchId);
 
-        // 账单从旧床挪走了，旧床若已空就顺手删掉
-        if (oldBatchId != null && !oldBatchId.equals(batchId)) {
-            batchService.deleteIfEmpty(oldBatchId);
-        }
-
-        // 修改
         if (!updateById(bill)) {
             throw new BizException("修改账单失败：该账单不存在，或已被其他人修改，请刷新后重试");
+        }
+
+        // 账单从旧床挪走了，旧床若已空就顺手删掉
+        if (!oldBatchId.equals(batchId)) {
+            batchService.deleteIfEmpty(oldBatchId);
         }
         return Result.ok();
     }
@@ -427,8 +436,6 @@ public class FactoryBillServiceImpl extends LedgerServiceImpl<FactoryBillMapper,
             throw new BizException("工单选择的计件项还没有填写单价，请先到「成衣厂计件单价」完善");
         }
         FactoryBill bill = new FactoryBill();
-        bill.setFactoryId(workOrder.getFactoryId());
-        bill.setNumber(workOrder.getNumber());
         bill.setPieceRateId(matchedPrice.getId());
         bill.setQuantity(workOrder.getQuantity());
         bill.setCreatedDate(workOrder.getCreatedDate());
@@ -464,18 +471,22 @@ public class FactoryBillServiceImpl extends LedgerServiceImpl<FactoryBillMapper,
         if (workOrder.getQuantity() <= 0) {
             throw new BizException("工单数量必须大于 0，无法自动生成工厂账单");
         }
+        String number = StrUtil.trim(workOrder.getNumber());
+        if (StrUtil.isBlank(number)) {
+            throw new BizException("工单缺少床号，无法自动生成工厂账单");
+        }
         FactoryBill bill = buildAutoBill(workOrder);
         FactoryPieceRate matchedPrice = factoryPieceRateService.getById(workOrder.getPieceRateId());
         String styleNumber = resolveStyleNumber(matchedPrice);
         // 自动建账也保护手工账单：同一张床、同一天、同一个计价项已经手工记过，就不重复生成
         String duplicateDateTips = BillDuplicateCheckUtil.findDuplicateBillDates(
-                this, bill.getFactoryId(), bill.getNumber(), bill.getPieceRateId(),
-                bill.getCreatedDate(), null, 0);
+                factoryBillMapper, workOrder.getFactoryId(), number, styleNumber,
+                bill.getPieceRateId(), bill.getCreatedDate(), null, 0);
         if (StrUtil.isNotBlank(duplicateDateTips)) {
             throw new BizException("保存失败：该床在 " + duplicateDateTips
                     + " 已经有一张相同计价项的工厂账单，未重复生成自动账单；请核对已有账单后再保存工单");
         }
-        Batch batch = batchService.findOrCreate(bill.getFactoryId(), bill.getNumber(), styleNumber);
+        Batch batch = batchService.findOrCreate(workOrder.getFactoryId(), number, styleNumber);
         bill.setBatchId(batch.getId());
         bill.setWorkOrderId(workOrder.getId());
         bill.setSettlementStatus(0);
@@ -500,28 +511,27 @@ public class FactoryBillServiceImpl extends LedgerServiceImpl<FactoryBillMapper,
         FactoryBill desired = buildAutoBill(workOrder);
         FactoryPieceRate matchedPrice = factoryPieceRateService.getById(workOrder.getPieceRateId());
         String styleNumber = resolveStyleNumber(matchedPrice);
-        Batch batch = batchService.findOrCreate(desired.getFactoryId(), desired.getNumber(), styleNumber);
-        desired.setBatchId(batch.getId());
+        String number = StrUtil.trim(workOrder.getNumber());
+        if (StrUtil.isBlank(number)) {
+            throw new BizException("工单缺少床号，无法同步工厂账单");
+        }
+        Batch batch = batchService.findOrCreate(workOrder.getFactoryId(), number, styleNumber);
 
-        boolean changed = !Objects.equals(bill.getFactoryId(), desired.getFactoryId())
-                || !Objects.equals(bill.getNumber(), desired.getNumber())
+        boolean changed = !Objects.equals(bill.getBatchId(), batch.getId())
                 || !Objects.equals(bill.getPieceRateId(), desired.getPieceRateId())
                 || !Objects.equals(bill.getQuantity(), desired.getQuantity())
                 || !Objects.equals(bill.getCreatedDate(), desired.getCreatedDate())
-                || !Objects.equals(bill.getBatchId(), desired.getBatchId())
                 || bill.getBill() == null
                 || bill.getBill().compareTo(desired.getBill()) != 0;
         if (!changed) {
             return;
         }
         assertBillNotLocked(bill, "修改会影响账单金额、工厂、床号、款式、计价项、数量或日期（工单未修改）");
-        bill.setFactoryId(desired.getFactoryId());
-        bill.setNumber(desired.getNumber());
         bill.setPieceRateId(desired.getPieceRateId());
         bill.setQuantity(desired.getQuantity());
         bill.setCreatedDate(desired.getCreatedDate());
         bill.setBill(desired.getBill());
-        bill.setBatchId(desired.getBatchId());
+        bill.setBatchId(batch.getId());
         if (!updateById(bill)) {
             throw new BizException("同步工厂账单失败：账单可能已被其他人修改，请刷新后重试");
         }

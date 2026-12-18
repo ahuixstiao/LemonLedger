@@ -5,6 +5,7 @@ import com.ledger.db.entity.FactoryBill;
 import com.ledger.db.entity.JobWorkOrder;
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.ledger.db.entity.dto.FactoryBillDto;
+import com.ledger.db.entity.dto.FactoryBillSaveDto;
 
 import java.util.List;
 
@@ -53,20 +54,20 @@ public interface IFactoryBillService extends IService<FactoryBill> {
     /**
      * 保存账单信息
      *
-     * @param bill             账单实体
+     * @param bill             手工账单入参（厂名、床号只用于定位计件项和床）
      * @param confirmDuplicate 已确认"确实要重复记账"（返工、补做），跳过前后窗口内的重复校验
      * @return result
      */
-    Result<Object> saveFactoryBillInfo(FactoryBill bill, boolean confirmDuplicate);
+    Result<Object> saveFactoryBillInfo(FactoryBillSaveDto bill, boolean confirmDuplicate);
 
     /**
      * 修改账单信息
      *
-     * @param bill             账单信息实体
+     * @param bill             手工账单入参（厂名、床号只用于定位计件项和床）
      * @param confirmDuplicate 已确认"确实要重复记账"，跳过重复校验
      * @return result
      */
-    Result<Object> updateFactoryBillInfo(FactoryBill bill, boolean confirmDuplicate);
+    Result<Object> updateFactoryBillInfo(FactoryBillSaveDto bill, boolean confirmDuplicate);
 
     /**
      * 删除账单信息

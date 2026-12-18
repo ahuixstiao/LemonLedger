@@ -8,10 +8,10 @@
         fb.id,
         fb.work_order_id,
         fb.batch_id,
-        fb.factory_id,      <!-- 成衣厂ID -->
+        b.factory_id,       <!-- 成衣厂ID（以账单所挂的床为准） -->
         fb.piece_rate_id,    <!-- 报价ID -->
         factory.factory_name,    <!-- 成衣厂名称 -->
-        fb.number,          <!-- 床号 -->
+        b.number,           <!-- 床号 -->
         fs.style_number,    <!-- 款式编号（来自款式表） -->
         fq.category_id,     <!-- 工作类型ID（来自报价表） -->
         fjc.category,       <!-- 工作类型名称 -->
@@ -22,19 +22,20 @@
         fb.flag,
         fb.version
         from factory_bill fb
-        left join factory on fb.factory_id = factory.id and factory.flag = 0
-        left join factory_piece_rate fq on fb.piece_rate_id = fq.id and fq.factory_id = fb.factory_id and fq.flag = 0
+        join batch b on b.id = fb.batch_id and b.flag = 0
+        left join factory on b.factory_id = factory.id and factory.flag = 0
+        left join factory_piece_rate fq on fb.piece_rate_id = fq.id and fq.factory_id = b.factory_id and fq.flag = 0
         left join factory_style fs on fq.style_id = fs.id and fs.flag = 0
         left join job_category fjc on fq.category_id = fjc.id and fjc.flag = 0
         <where>
             fb.flag = #{flag}
             <!-- 如果传入工厂ID则按工厂ID查询 -->
             <if test="factoryId != null and factoryId != '' ">
-                and fb.factory_id = #{factoryId}
+                and b.factory_id = #{factoryId}
             </if>
             <!-- 如果传入床号则按床号查询 -->
             <if test="number != null and number != '' ">
-                and fb.number like CONCAT('%', #{number}, '%')
+                and b.number like CONCAT('%', #{number}, '%')
             </if>
             <!-- 如果传入款式编号则按报价表款式编号查询 -->
             <if test="styleNumber != null and styleNumber != '' ">
@@ -68,22 +69,23 @@
             </choose>
         </where>
         <!-- 按日期、成衣厂名称、床号排序 -->
-        order by fb.created_date asc, factory.factory_name collate utf8mb4_zh_0900_as_cs asc, fb.number asc, fb.id asc
+        order by fb.created_date asc, factory.factory_name collate utf8mb4_zh_0900_as_cs asc, b.number asc, fb.id asc
     </select>
 
     <!-- 获取指定工厂的账单 -->
     <select id="calculateBillByFactoryIdAndDate" resultType="factoryBillDto">
         select
-        fb.factory_id,
+        b.factory_id,
         factory.factory_name,
         sum(fb.quantity) as quantity,
         sum(fb.bill) as bill
 
         from factory_bill fb
-        left join factory on fb.factory_id = factory.id and factory.flag = 0
+        join batch b on b.id = fb.batch_id and b.flag = 0
+        left join factory on b.factory_id = factory.id and factory.flag = 0
 
         <where>
-            fb.factory_id = #{factoryId}
+            b.factory_id = #{factoryId}
             and fb.flag = #{flag}
 
             <choose>
@@ -107,7 +109,7 @@
         </where>
 
         <!-- 按工厂ID和工厂名称分组 -->
-        group by fb.factory_id, factory.factory_name
+        group by b.factory_id, factory.factory_name
     </select>
 
 
@@ -115,9 +117,9 @@
     <select id="selectExportFactoryBillExcelByCondition" resultType="factoryBillDto">
         select
         fb.id,
-        fb.factory_id,
+        b.factory_id,
         factory.factory_name as factoryName,
-        fb.number,
+        b.number,
         fs.style_number,
         fq.category_id as categoryId,
         fjc.category,
@@ -127,16 +129,17 @@
         fb.created_date
 
         from factory_bill fb
-        left join factory on fb.factory_id = factory.id and factory.flag = 0
+        join batch b on b.id = fb.batch_id and b.flag = 0
+        left join factory on b.factory_id = factory.id and factory.flag = 0
         left join factory_piece_rate fq
         on fb.piece_rate_id = fq.id
-        and fq.factory_id = fb.factory_id
+        and fq.factory_id = b.factory_id
         and fq.flag = 0
         left join factory_style fs on fq.style_id = fs.id and fs.flag = 0
         left join job_category fjc on fq.category_id = fjc.id and fjc.flag = 0
 
         <where>
-            fb.factory_id = #{factoryId}
+            b.factory_id = #{factoryId}
             and fb.flag = 0
             and fb.settlement_status = 0
             <choose>
@@ -165,8 +168,8 @@
                 <foreach collection="sortColumns" item="col" index="idx" separator=",">
                     <choose>
                         <!-- 床号按数字排序，避免出现 1,10,2 的字典序问题 -->
-                        <when test="col == 'fb.number' or col == 'number'">
-                            cast(fb.number as unsigned)
+                        <when test="col == 'b.number' or col == 'fb.number' or col == 'number'">
+                            cast(b.number as unsigned)
                         </when>
                         <!-- 白名单字段映射，禁止直接拼接列名，避免 SQL 注入 -->
                         <!-- 统计导出时日期按月份排序，不再按具体日期排序 -->
@@ -219,10 +222,11 @@
         coalesce(b.bill_total, 0) - coalesce(j.salary_total, 0) as gross_profit
         from factory f
         left join (
-        select factory_id, sum(bill) as bill_total
-        from factory_bill
-        where flag = 0 and created_date between #{startDate} and #{endDate}
-        group by factory_id
+        select b.factory_id, sum(fb.bill) as bill_total
+        from factory_bill fb
+        join batch b on b.id = fb.batch_id and b.flag = 0
+        where fb.flag = 0 and fb.created_date between #{startDate} and #{endDate}
+        group by b.factory_id
         ) b on b.factory_id = f.id
         left join (
         select factory_id, sum(salary) as salary_total
@@ -297,19 +301,21 @@
         coalesce(j.salary_total, 0) as salary_total,
         coalesce(b.bill_total, 0) - coalesce(j.salary_total, 0) as gross_profit
         from (
-        select created_date as date from factory_bill
-        where flag = 0 and created_date between #{startDate} and #{endDate}
-        <if test="factoryId != null"> and factory_id = #{factoryId}</if>
+        select fb.created_date as date from factory_bill fb
+        join batch b on b.id = fb.batch_id and b.flag = 0
+        where fb.flag = 0 and fb.created_date between #{startDate} and #{endDate}
+        <if test="factoryId != null"> and b.factory_id = #{factoryId}</if>
         union
         select created_date from job
         where flag = 0 and created_date between #{startDate} and #{endDate}
         <if test="factoryId != null"> and factory_id = #{factoryId}</if>
         ) t
         left join (
-        select created_date, sum(bill) as bill_total from factory_bill
-        where flag = 0 and created_date between #{startDate} and #{endDate}
-        <if test="factoryId != null"> and factory_id = #{factoryId}</if>
-        group by created_date
+        select fb.created_date, sum(fb.bill) as bill_total from factory_bill fb
+        join batch b on b.id = fb.batch_id and b.flag = 0
+        where fb.flag = 0 and fb.created_date between #{startDate} and #{endDate}
+        <if test="factoryId != null"> and b.factory_id = #{factoryId}</if>
+        group by fb.created_date
         ) b on b.created_date = t.date
         left join (
         select created_date, sum(salary) as salary_total from job
@@ -346,4 +352,21 @@
             </foreach>
         </if>
     </update>
+
+    <!-- 同一张床、同一个计价项在日期窗口内已存在的账单日期；床的厂/床号/款式来自 batch -->
+    <select id="selectDuplicateBillDates" resultType="java.time.LocalDate">
+        select distinct fb.created_date
+        from factory_bill fb
+        join batch b on b.id = fb.batch_id and b.flag = 0
+        where fb.flag = 0
+          and b.factory_id = #{factoryId}
+          and b.number = #{number}
+          and b.style_number = #{styleNumber}
+          and fb.piece_rate_id = #{pieceRateId}
+          and fb.created_date between #{startDate} and #{endDate}
+        <if test="excludeBillId != null">
+          and fb.id != #{excludeBillId}
+        </if>
+        order by fb.created_date asc
+    </select>
 </mapper>

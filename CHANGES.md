@@ -216,3 +216,17 @@
 - 不改数据库结构：无新增迁移脚本（version 列和现有索引保持原样）。
 - 部署：后端重新打包并构建/推送镜像 `794862853/lemonledger:2.36`，`docker-compose.yml` 升级到 2.36 后重建容器；前端重新 `npm run build` 由 nginx 直接生效。
 - 验证：后端 `mvn test` 15 个通过（MoneyUtilTest 8、FactoryBillExportSortUtilTest 4、GlobalExceptionHandlerTest 3）；前端 `npm run build` 通过。
+
+## 58. 成衣厂账单移除冗余工厂、床号列（2026-12-18）
+
+按业务确认，账单的成衣厂、床号、款式只保留一份权威数据，避免工单改厂/改床/改款式时账单冗余列不同步导致前后端显示或统计不一致。
+
+- 数据库：新增 `deploy/migrate-0.0.13-drop-bill-redundant-fields.sql`，先删除旧单列及联合索引，再删除 `factory_bill.factory_id`、`factory_bill.number`；`batch_id` 保留，账单仍通过它关联 `batch`。同步更新 `ledger.sql` 建表脚本。
+- 写入：`FactoryBillServiceImpl` 手工新增只把工厂/床号/款式交给 `BatchService.findOrCreate`，账单记录只写生成的 `batch_id`；编辑时按 `FactoryBillSaveDto` 更新计价项、数量、日期、金额和床引用，厂/床/款式变化通过 `BatchService.renameBatch` 调整床，不再改账单冗余列。工单新增、编辑、删除同步的自动账单也只读写 `batch_id`/`piece_rate_id` 等账单自身字段；只改工单工作类型不会改动账单。
+- 读取与统计：`FactoryBillMapper.xml` 的列表筛选、按厂统计、毛利汇总/趋势、对账、导出排序和重复判重全部改为沿 `factory_bill.batch_id -> batch` 取厂、床、款式；服务层校验、工厂删除保护也改为按该关联统计。接口入参/出参保持原字段名，前端不需要改。
+- 验证：
+  - `mvn -q -pl ledger-db -am test` 及 `mvn -q package` 通过（含已有的计费与导出排序测试），前端重新 `npm run build` 通过。
+  - 迁移前用 `deploy/backup-mysql.sh` 备份至 `backups/ledger-20261218-190628.sql.gz`；核对账单 3025 条（活动 2991 条）与床的厂/床号/款式及 `batch_id` 关系一致后执行迁移。迁移后 `factory_bill` 已无 `number`、`factory_id`，活动账单无悬空 `batch_id`。
+  - 实库真实 HTTP 回归 45/45：手工账单新增/跨厂改床/同位置重建床/判重与确认返工/修改版本冲突/删除后判重；工单自动账单生成、只改工作类型、改计价项换款式、跨厂改床、删除联动；参数校验、工厂删除保护；列表、毛利、趋势、按厂统计、对账、XLSX 导出及结算快照读取均通过。
+  - 真实 Edge 浏览器回归 11/11、控制台/页面异常 0：管理员登录，认领工单页选择计件项后仍带出款式/账单类型/单价，独立工作类型可选且不覆盖账单类型，保存后生成 ¥5.00 自动账单，工单列表、后台账单列表（含来源只读提示）、毛利统计均正确显示；临时账号和业务数据测后全删。
+- 部署：已构建并启动 `794862853/lemonledger:2.37`，`docker-compose.yml` 同步升级到 2.37。迁移已执行，旧版本 2.36 不再适配当前库结构。

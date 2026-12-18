@@ -13,6 +13,7 @@ import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 
 /**
@@ -66,6 +67,40 @@ public interface FactoryBillMapper extends BaseMapper<FactoryBill> {
      */
     @Select("SELECT id FROM factory WHERE id = #{factoryId} FOR UPDATE")
     Integer lockFactoryForUpdate(@Param("factoryId") Integer factoryId);
+
+    /**
+     * 统计仍挂在指定成衣厂正常床上的未删除账单数。
+     * 账单本身不再保存 factory_id，归属由 batch 决定。
+     *
+     * @param factoryId 成衣厂ID
+     * @return 未删除账单数
+     */
+    @Select("SELECT COUNT(1) FROM factory_bill fb "
+            + "JOIN batch b ON b.id = fb.batch_id AND b.flag = 0 "
+            + "WHERE fb.flag = 0 AND b.factory_id = #{factoryId}")
+    int countActiveBillsByFactoryId(@Param("factoryId") Integer factoryId);
+
+    /**
+     * 查询判重窗口内同厂、同床、同款式、同计件项的未删除账单日期。
+     * 厂、床号、款式从 batch 读取，账单不再保存这些冗余字段。
+     *
+     * @param factoryId     成衣厂ID
+     * @param number        床号（已规整）
+     * @param styleNumber   款式编号（已规整）
+     * @param pieceRateId   计件单价ID
+     * @param startDate     窗口开始日期（含）
+     * @param endDate       窗口结束日期（含）
+     * @param excludeBillId 编辑时排除当前账单，新增传 null
+     * @return 重复账单日期（去重、升序）
+     */
+    List<LocalDate> selectDuplicateBillDates(
+            @Param("factoryId") Integer factoryId,
+            @Param("number") String number,
+            @Param("styleNumber") String styleNumber,
+            @Param("pieceRateId") Integer pieceRateId,
+            @Param("startDate") LocalDate startDate,
+            @Param("endDate") LocalDate endDate,
+            @Param("excludeBillId") Integer excludeBillId);
 
     /**
      * 按条件查询成衣厂账单列表（款式来源于计件单价表）
@@ -122,7 +157,7 @@ public interface FactoryBillMapper extends BaseMapper<FactoryBill> {
     /**
      * 统计每家成衣厂在指定日期范围内的毛利（账单收入 - 工资支出）
      *
-     * <p>收入来自 factory_bill.bill，工资来自 job.salary，按 factory_id 分别汇总后相减。
+     * <p>收入来自 factory_bill.bill（经 batch_id 归属到成衣厂），工资来自 job.salary，按工厂分别汇总后相减。
      * 只列还在用的成衣厂（factory.flag = 0），两边都没有数据的厂显示 0。</p>
      *
      * @param startDate 起始日期 yyyy-MM-dd

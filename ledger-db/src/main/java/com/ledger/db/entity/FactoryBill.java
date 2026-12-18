@@ -25,16 +25,6 @@ public class FactoryBill extends ParentEntity {
     private static final long serialVersionUID = 3106510113334294936L;
 
     /**
-     * 成衣厂ID
-     */
-    private Integer factoryId;
-
-    /**
-     * 床号
-     */
-    private String number;
-
-    /**
      * 计件单价ID（关联成衣厂计件单价表主键）
      */
     private Integer pieceRateId;

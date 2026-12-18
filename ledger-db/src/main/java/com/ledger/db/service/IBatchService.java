@@ -29,7 +29,17 @@ public interface IBatchService extends IService<Batch> {
     Batch findOrCreate(Integer factoryId, String number, String styleNumber);
 
     /**
-     * 改床号/款式，并把工单、账单、工作记录上的冗余列一起刷新。
+     * 按 (厂, 床号, 款式) 查现有的床，不创建。床号、款式前后空格统一去掉再比。
+     *
+     * @param factoryId   成衣厂ID
+     * @param number      床号
+     * @param styleNumber 款式编号
+     * @return 已存在的床；不存在时返回 null
+     */
+    Batch findExisting(Integer factoryId, String number, String styleNumber);
+
+    /**
+     * 改床号/款式，并把工单、工作记录上的冗余列一起刷新；账单直接通过 batch_id 读取，无需同步。
      *
      * <p>如果目标 (厂, 床号, 款式) 已经有另一张床（比如同一床号下有过两个款式），
      * 不再报“已经有一张床了”，而是直接把那张床返回，调用方把单据挂过去即可。</p>

@@ -6,7 +6,6 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ledger.common.exception.BizException;
 import com.ledger.common.result.Result;
 import com.ledger.db.entity.Factory;
-import com.ledger.db.entity.FactoryBill;
 import com.ledger.db.entity.FactoryPieceRate;
 import com.ledger.db.entity.Job;
 import com.ledger.db.entity.JobWorkOrder;
@@ -112,10 +111,9 @@ public class FactoryServiceImpl extends LedgerServiceImpl<FactoryMapper, Factory
         }
 
         // 删除前拦住"删了厂、账单和工单还在"的情况：
-        // 那些单据里的 factory_id 会指向一个已删除的厂，列表里厂名变成空白，
-        // 账单统计和工资核对都再也对不上，而且逻辑删除让外键约束根本不会触发。
-        long billCount = factoryBillMapper.selectCount(
-                Wrappers.<FactoryBill>lambdaQuery().eq(FactoryBill::getFactoryId, id).eq(FactoryBill::getFlag, 0));
+        // 那些单据会指向一个已删除的厂，列表里厂名变成空白，账单统计和工资核对都再也对不上。
+        // 账单不保存 factory_id，按它关联的床（batch）统计归属本厂的未删除账单。
+        long billCount = factoryBillMapper.countActiveBillsByFactoryId(id);
         long priceCount = factoryPieceRateMapper.selectCount(
                 Wrappers.<FactoryPieceRate>lambdaQuery().eq(FactoryPieceRate::getFactoryId, id).eq(FactoryPieceRate::getFlag, 0));
         long workOrderCount = jobWorkOrderMapper.selectCount(
