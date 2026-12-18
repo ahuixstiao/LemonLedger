@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ledger.db.entity.Factory;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
 
 /**
  * <p>
@@ -28,4 +29,14 @@ public interface FactoryMapper extends BaseMapper<Factory> {
     Page<Factory> queryFactoryList(Page<Factory> page,
                                    @Param("factoryName") String factoryName,
                                    @Param("flag") Integer flag);
+
+    /**
+     * 锁定成衣厂行（SELECT ... FOR UPDATE）。
+     *
+     * <p>账单 / 工单的「判重 + 写入」需要在同一把锁下串行执行，否则两个并发请求会
+     * 同时查不到重复、同时写入。以 factory 行作为串行化锚点：同一成衣厂的写入排队。
+     * 返回 null 表示该成衣厂不存在。</p>
+     */
+    @Select("select id from factory where id = #{id} for update")
+    Integer lockFactoryRow(@Param("id") Integer id);
 }

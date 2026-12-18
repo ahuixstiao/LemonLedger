@@ -17,6 +17,7 @@ import com.ledger.db.entity.JobWorkOrder;
 import com.ledger.db.entity.dto.FactoryBillDto;
 import com.ledger.db.entity.dto.GrossTrendPointDTO;
 import com.ledger.db.mapper.FactoryBillMapper;
+import com.ledger.db.mapper.FactoryMapper;
 import com.ledger.db.service.IBatchService;
 import com.ledger.db.service.factory.IFactoryBillService;
 import com.ledger.db.service.factory.IFactoryPieceRateService;
@@ -57,6 +58,8 @@ public class FactoryBillServiceImpl extends LedgerServiceImpl<FactoryBillMapper,
     private final IBatchService batchService;
 
     private final IFactoryStyleService factoryStyleService;
+
+    private final FactoryMapper factoryMapper;
 
     /**
      * 账单查重的日期窗口（天），来自配置 ledger.bill.duplicate-window-days。
@@ -144,6 +147,12 @@ public class FactoryBillServiceImpl extends LedgerServiceImpl<FactoryBillMapper,
         bill.setWorkOrderId(null);
         bill.setSettlementStatus(0);
 
+        if (ObjectUtil.isNull(bill.getFactoryId())) {
+            throw new BizException("请选择成衣厂");
+        }
+        // 判重与写入必须在同一把工厂行锁下串行执行，否则并发保存会同时通过查重、各写入一条重复账单
+        lockFactoriesForDuplicateCheck(bill.getFactoryId(), bill.getFactoryId());
+
         // 检查是否存在相同的账单信息（按工厂 + 床号 + 计件单价，在配置的天数窗口内判重）
         if (!confirmDuplicate) {
             String duplicateDateTips = BillDuplicateCheckUtil.findDuplicateBillDates(
@@ -202,6 +211,33 @@ public class FactoryBillServiceImpl extends LedgerServiceImpl<FactoryBillMapper,
         }
 
         return Result.ok();
+    }
+
+    /**
+     * 锁定成衣厂行，把「判重 + 写入」串行化。
+     *
+     * <p>手工账单的重复校验覆盖配置的天数窗口，窗口内同一张表单的并发提交必须排队：
+     * 第一个请求持锁查重并写入，第二个请求拿到锁后再查就能看到刚写入的那条。</p>
+     */
+    private void lockFactoriesForDuplicateCheck(Integer oldFactoryId, Integer newFactoryId) {
+        if (ObjectUtil.isNull(newFactoryId)) {
+            throw new BizException("请选择成衣厂");
+        }
+        if (ObjectUtil.isNull(oldFactoryId) || oldFactoryId.equals(newFactoryId)) {
+            if (factoryMapper.lockFactoryRow(newFactoryId) == null) {
+                throw new BizException("成衣厂不存在，请刷新后重试");
+            }
+            return;
+        }
+        // 按 id 升序加锁，避免两笔「A 厂改到 B 厂 / B 厂改到 A 厂」的请求互相等待
+        Integer first = oldFactoryId < newFactoryId ? oldFactoryId : newFactoryId;
+        Integer second = oldFactoryId < newFactoryId ? newFactoryId : oldFactoryId;
+        if (factoryMapper.lockFactoryRow(first) == null) {
+            throw new BizException("成衣厂不存在，请刷新后重试");
+        }
+        if (factoryMapper.lockFactoryRow(second) == null) {
+            throw new BizException("成衣厂不存在，请刷新后重试");
+        }
     }
 
     /**
@@ -265,6 +301,14 @@ public class FactoryBillServiceImpl extends LedgerServiceImpl<FactoryBillMapper,
         if (ObjectUtil.isNull(pieceRateId)) {
             throw new BizException("计件单价ID不能为空");
         }
+
+        // 版本校验：客户端回传的版本号必须与库里当前版本一致，否则说明别人已经改过、这份表单已过期
+        if (bill.getVersion() != null && !Objects.equals(bill.getVersion(), originalBill.getVersion())) {
+            throw new BizException("修改账单失败：该账单已被其他人修改，请刷新后重试");
+        }
+        bill.setVersion(originalBill.getVersion());
+        // 判重与写入在同一把工厂行锁下串行执行（改厂时旧厂、新厂按 id 升序一起锁）
+        lockFactoriesForDuplicateCheck(originalBill.getFactoryId(), factoryId);
 
         // 修改时同样做重复校验（排除当前账单自身），确认过则跳过
         if (!confirmDuplicate) {

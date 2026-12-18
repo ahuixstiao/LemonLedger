@@ -646,6 +646,7 @@ const createWorkOrder = async () => {
 const modifyWorkOrder = async () => {
   const payload = {
     id: workOrderFormModel.id,
+    version: workOrderFormModel.version,
     factoryId: workOrderFormModel.factoryId,
     categoryId: workOrderFormModel.categoryId,
     number: workOrderFormModel.number,
@@ -707,6 +708,7 @@ const workOrderSubmitKey = ref('')
 const claimSubmitKey = ref('')
 const workOrderFormInit = {
   id: '',
+  version: null,
   factoryId: '',
   pieceRateId: '',
   number: '',
@@ -743,6 +745,7 @@ const openEditWorkOrderDialog = workOrder => {
   data.editingLegacyWorkOrder = !hasPieceRate
   Object.assign(workOrderFormModel, {
     id: workOrder.id,
+    version: workOrder.version,
     factoryId: workOrder.factoryId,
     pieceRateId: hasPieceRate ? workOrder.pieceRateId : '',
     number: workOrder.number,

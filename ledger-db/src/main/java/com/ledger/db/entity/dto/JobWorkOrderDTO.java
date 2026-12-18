@@ -50,4 +50,7 @@ public class JobWorkOrderDTO implements Serializable {
     private Integer autoBillId;
     private BigDecimal autoBillAmount;
     private Integer autoBillSettlementStatus;
+
+    /** 乐观锁版本号：列表查出后随编辑表单回传，用于并发校验 */
+    private Integer version;
 }

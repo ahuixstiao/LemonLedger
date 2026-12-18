@@ -16,7 +16,8 @@
         fq.price,
         fs.image_path,
         fq.created_date,
-        fq.flag
+        fq.flag,
+        fq.version
         from factory_piece_rate fq
         left join factory on fq.factory_id = factory.id and factory.flag = 0
         left join factory_style fs on fq.style_id = fs.id and fs.flag = 0

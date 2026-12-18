@@ -92,4 +92,7 @@ public class JobDTO implements Serializable {
      */
     private Integer flag;
 
+
+    /** 乐观锁版本号：列表查出后随编辑表单回传，用于并发校验 */
+    private Integer version;
 }

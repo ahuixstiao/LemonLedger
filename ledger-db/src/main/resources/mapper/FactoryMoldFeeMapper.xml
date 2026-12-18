@@ -17,7 +17,8 @@
         mf.created_date,
         mf.updated_date,
         mf.flag,
-        mf.remark
+        mf.remark,
+        mf.version
         from factory_mold_fee mf
         left join factory on mf.factory_id = factory.id and factory.flag = 0
         where mf.flag = #{flag}

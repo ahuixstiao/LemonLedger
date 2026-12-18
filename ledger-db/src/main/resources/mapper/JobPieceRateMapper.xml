@@ -12,7 +12,8 @@
         jc.category,
         jq.price,
         jq.created_date,
-        jq.flag
+        jq.flag,
+        jq.version
         from job_piece_rate jq
         left join job_mode jm on jq.mode_id = jm.id
         left join job_category jc on jq.category_id = jc.id

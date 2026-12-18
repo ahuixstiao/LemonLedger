@@ -84,4 +84,7 @@ public class FactoryMoldFeeDto implements Serializable {
      * 备注
      */
     private String remark;
+
+    /** 乐观锁版本号：列表查出后随编辑表单回传，用于并发校验 */
+    private Integer version;
 }

@@ -69,4 +69,7 @@ public class FactoryPieceRateDto implements Serializable {
      */
     private String imagePath;
 
+
+    /** 乐观锁版本号：列表查出后随编辑表单回传，用于并发校验 */
+    private Integer version;
 }

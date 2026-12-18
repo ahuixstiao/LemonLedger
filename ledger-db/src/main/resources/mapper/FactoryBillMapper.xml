@@ -19,7 +19,8 @@
         fb.bill,            <!-- 账单 -->
         fb.created_date,
         fb.settlement_status,
-        fb.flag
+        fb.flag,
+        fb.version
         from factory_bill fb
         left join factory on fb.factory_id = factory.id and factory.flag = 0
         left join factory_piece_rate fq on fb.piece_rate_id = fq.id and fq.factory_id = fb.factory_id and fq.flag = 0

@@ -19,7 +19,8 @@
         jm.mode,            <!-- 工作方式 1压花、2刮胶 -->
         job.salary,         <!-- 工资 -->
         job.created_date,
-        job.flag
+        job.flag,
+        job.version
         from job
         <!-- 员工表不再按 flag 过滤：即使员工被删除，历史工作记录也要能显示姓名，
              否则已删除员工的记录会变成一行空白，追溯时看不出是谁做的 -->

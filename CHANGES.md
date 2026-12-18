@@ -206,3 +206,13 @@
 - 工单改工作类型联动认领记录：`JobWorkOrderServiceImpl.updateWorkOrder` 工作类型变化时调用 `syncClaimedJobCategories`，把该工单未删除的 Job 记录 categoryId 改为新工作类型，按新工作类型查员工计件单价重算 salary；缺价或异常抛业务异常，整单事务回滚，不留半新半旧数据。
 - 工单数量与删除以明细为准：改数量时已认领上限改用 `JobMapper.selectMaxClaimedQuantity`（对 job 按 work_order_id + mode_id 分组 SUM 取最大值，flag=0），不再依赖工单上的计数列；删除工单改为直接统计 job 表未删除认领记录数 > 0 即拒绝，修复「计数为 0 但残留 Job」可删出孤儿记录的问题。
 - 验证：后端 `mvn clean compile` 与 `mvn test` 通过（MoneyUtilTest 8、FactoryBillExportSortUtilTest 4、GlobalExceptionHandlerTest 3，共 15 个）；未改前端；迁移脚本未在生产库执行，线上服务尚未重新部署。自检里的第 9 项（乐观锁/判重并发）不在本轮范围，未动。
+
+## 57. 乐观锁版本校验与判重串行化（2026-12-18）
+
+按 12-18 业务自检修第 9 项：
+
+- 乐观锁真正生效：账单、工单、工作记录、员工计件单价、成衣厂计件单价、模具费、成衣厂款式、工作类型、工作方式等列表查询把 `version` 一并返回；对应编辑弹窗提交时把行上的 `version` 原样回传（工单编辑表单 `JobWorkOrder.vue` 单独补了 version）；服务端更新前比对客户端版本与原记录，不一致抛「已被其他人修改，请刷新后重试」并拒绝覆盖，一致才继续更新。
+- 判重并发：手工账单新增/编辑、工单新增/编辑的判重由「查完就写」改为在事务内先 `SELECT ... FOR UPDATE` 锁成衣厂行（改厂时按 id 升序同时锁原厂与新厂），再判重、写入；同一厂下的并发重复请求被串行化，后到的请求会看到前一条并给出重复提示。工单新增/编辑仍要求成衣厂存在。
+- 不改数据库结构：无新增迁移脚本（version 列和现有索引保持原样）。
+- 部署：后端重新打包并构建/推送镜像 `794862853/lemonledger:2.36`，`docker-compose.yml` 升级到 2.36 后重建容器；前端重新 `npm run build` 由 nginx 直接生效。
+- 验证：后端 `mvn test` 15 个通过（MoneyUtilTest 8、FactoryBillExportSortUtilTest 4、GlobalExceptionHandlerTest 3）；前端 `npm run build` 通过。

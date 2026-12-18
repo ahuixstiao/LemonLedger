@@ -58,6 +58,7 @@
         t.quantity,
         t.created_date,
         t.flag,
+        t.version,
         <!-- 压花、刮胶各自认领了多少，分开给前端看（两列由认领/撤销时原子增减，不再 SUM 明细） -->
         t.claimed_emboss,
         t.claimed_glue,
@@ -83,7 +84,8 @@
             jwo.claimed_glue,
             jwo.piece_rate_id,
             jwo.created_date,
-            jwo.flag
+            jwo.flag,
+            jwo.version
             from job_work_order jwo
             left join factory f on jwo.factory_id = f.id and f.flag = 0
             left join job_category jc on jwo.category_id = jc.id and jc.flag = 0

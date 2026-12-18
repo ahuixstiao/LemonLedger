@@ -63,4 +63,7 @@ public class FactoryStyleDto implements Serializable {
      * 删除状态 0正常 1删除
      */
     private Integer flag;
+
+    /** 乐观锁版本号：列表查出后随编辑表单回传，用于并发校验 */
+    private Integer version;
 }

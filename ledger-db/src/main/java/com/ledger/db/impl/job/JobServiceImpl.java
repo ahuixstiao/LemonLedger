@@ -408,6 +408,10 @@ public class JobServiceImpl extends LedgerServiceImpl<JobMapper, Job> implements
         job.setCategoryId(original.getCategoryId());
         job.setWorkOrderId(original.getWorkOrderId());
         job.setBatchId(original.getBatchId());
+        // 版本校验：客户端回传的版本号过期说明别人已改过这条记录，不能用旧表单覆盖
+        if (job.getVersion() != null && !ObjectUtil.equal(job.getVersion(), original.getVersion())) {
+            throw new BizException("修改工作记录失败：该记录已被其他人修改，请刷新后重试");
+        }
         job.setVersion(original.getVersion());
 
         // 认领记录的数量/方式变了，工单上的已认领计数要跟着调整，

@@ -19,6 +19,7 @@ import com.ledger.db.entity.dto.JobWorkOrderDTO;
 import com.ledger.db.entity.dto.JobWorkOrderProgressDTO;
 import com.ledger.db.entity.dto.JobWorkOrderSummaryDTO;
 import com.ledger.db.impl.LedgerServiceImpl;
+import com.ledger.db.mapper.FactoryMapper;
 import com.ledger.db.mapper.JobMapper;
 import com.ledger.db.mapper.JobWorkOrderMapper;
 import com.ledger.db.service.IBatchService;
@@ -55,6 +56,8 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
     private final JobWorkOrderMapper jobWorkOrderMapper;
 
     private final JobMapper jobMapper;
+
+    private final FactoryMapper factoryMapper;
 
     private final IEmployeeService employeeService;
 
@@ -171,10 +174,12 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
         applyActiveRateMapping(workOrder);
         workOrder.setCreatedDate(ObjectUtil.defaultIfNull(workOrder.getCreatedDate(), LocalDate.now()));
 
+        // 判重与写入必须在同一把成衣厂行锁下串行执行，否则两个并发请求会同时查不到重复、各写一张工单
+        lockFactoriesForDuplicateCheck(workOrder.getFactoryId(), workOrder.getFactoryId());
+
         if (hasDuplicateWorkOrderInSameDay(workOrder, null)) {
             throw new BizException("所选日期当天已存在相同工单数据，不允许重复提交");
         }
-
         // 床是 (厂, 床号, 款式) 的唯一记录，工单只挂 batchId，不再各自抄一份
         Batch batch = batchService.findOrCreate(workOrder.getFactoryId(), workOrder.getNumber(), workOrder.getStyleNumber());
         workOrder.setBatchId(batch.getId());
@@ -225,6 +230,10 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
         workOrder.setCategoryId(ObjectUtil.defaultIfNull(workOrder.getCategoryId(), original.getCategoryId()));
         workOrder.setQuantity(ObjectUtil.defaultIfNull(workOrder.getQuantity(), original.getQuantity()));
         workOrder.setCreatedDate(ObjectUtil.defaultIfNull(workOrder.getCreatedDate(), original.getCreatedDate()));
+        // 版本校验：客户端回传的版本号过期说明别人已改过这张工单，直接拒绝，不能用旧表单覆盖
+        if (workOrder.getVersion() != null && !Objects.equals(workOrder.getVersion(), original.getVersion())) {
+            throw new BizException("修改工单失败：该工单已被其他人修改，请刷新后重试");
+        }
         workOrder.setVersion(original.getVersion());
         workOrder.setFlag(original.getFlag());
         if (StrUtil.isBlank(workOrder.getNumber())) {
@@ -255,6 +264,9 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
             workOrder.setStyleNumber(workOrder.getStyleNumber().trim());
         }
         boolean nowMapped = workOrder.getPieceRateId() != null;
+
+        // 判重与写入串行化：把原厂与新厂（改厂时两个都锁，按 id 升序）锁住再判重
+        lockFactoriesForDuplicateCheck(original.getFactoryId(), workOrder.getFactoryId());
 
         if (hasDuplicateWorkOrderInSameDay(workOrder, workOrder.getId())) {
             throw new BizException("所选日期当天已存在相同工单数据，不允许重复提交");
@@ -362,6 +374,33 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
                 || !Objects.equals(original.getPieceRateId(), updated.getPieceRateId())
                 || !Objects.equals(original.getQuantity(), updated.getQuantity())
                 || !Objects.equals(original.getCreatedDate(), updated.getCreatedDate());
+    }
+
+    /**
+     * 锁定成衣厂行，把「判重 + 写入」串行化。
+     *
+     * <p>工单判重是「查一下当天有没有相同数据，没有就写」——不加锁时两个并发请求会
+     * 同时查到 0 条、各写一条。以成衣厂行作为串行化锚点；改厂时把原厂与新厂按 id 升序一起锁，
+     * 避免两笔方向相反的改厂请求互相等待。</p>
+     */
+    private void lockFactoriesForDuplicateCheck(Integer oldFactoryId, Integer newFactoryId) {
+        if (ObjectUtil.isNull(newFactoryId)) {
+            throw new BizException("请选择成衣厂");
+        }
+        if (ObjectUtil.isNull(oldFactoryId) || oldFactoryId.equals(newFactoryId)) {
+            if (factoryMapper.lockFactoryRow(newFactoryId) == null) {
+                throw new BizException("成衣厂不存在，请刷新后重试");
+            }
+            return;
+        }
+        Integer first = oldFactoryId < newFactoryId ? oldFactoryId : newFactoryId;
+        Integer second = oldFactoryId < newFactoryId ? newFactoryId : oldFactoryId;
+        if (factoryMapper.lockFactoryRow(first) == null) {
+            throw new BizException("成衣厂不存在，请刷新后重试");
+        }
+        if (factoryMapper.lockFactoryRow(second) == null) {
+            throw new BizException("成衣厂不存在，请刷新后重试");
+        }
     }
 
     /**
