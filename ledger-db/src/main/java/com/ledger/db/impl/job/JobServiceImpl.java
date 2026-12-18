@@ -370,6 +370,9 @@ public class JobServiceImpl extends LedgerServiceImpl<JobMapper, Job> implements
         if (ObjectUtil.isNull(job)) {
             throw new BizException("工作信息不能为空");
         }
+        if (ObjectUtil.isNull(job.getId())) {
+            throw new BizException("工作记录ID不能为空");
+        }
 
         // 锁住这条工作记录：下面要按新旧数量的差额调整工单上的已认领计数，
         // 两个请求同时改同一条记录时，没有这把锁会各自读到同一份旧值、把差额重复算一遍。
@@ -382,13 +385,26 @@ public class JobServiceImpl extends LedgerServiceImpl<JobMapper, Job> implements
             throw new BizException("工作记录不存在");
         }
 
-        // 前端可能是「只改数量/只改日期」的局部提交，缺字段时先从库里补齐，
-        // 否则 calculateJobSalary 里的 job.getQuantity() 会 NPE。
+        // 编辑只允许改「数量」和「工作方式」；员工、工厂、床号、款式、日期、工作类型、
+        // 工单归属、床ID 一律以库里原记录为准。否则改日期等于把工资挪到别的月份，
+        // 改员工等于把工资挂到别人头上，改工单归属等于绕开认领校验。
         job.setQuantity(ObjectUtil.defaultIfNull(job.getQuantity(), original.getQuantity()));
-        job.setCategoryId(ObjectUtil.defaultIfNull(job.getCategoryId(), original.getCategoryId()));
         job.setModeId(ObjectUtil.defaultIfNull(job.getModeId(), original.getModeId()));
-        // 工单归属不允许在编辑里改：能改的话就等于把一条普通记录挂到工单上，绕开认领校验
+        if (job.getQuantity() == null || job.getQuantity() <= 0) {
+            throw new BizException("数量必须大于 0");
+        }
+        if (job.getModeId() == null || job.getModeId() <= 0) {
+            throw new BizException("工作方式不能为空");
+        }
+        job.setEmployeeId(original.getEmployeeId());
+        job.setFactoryId(original.getFactoryId());
+        job.setNumber(original.getNumber());
+        job.setStyleNumber(original.getStyleNumber());
+        job.setCreatedDate(original.getCreatedDate());
+        job.setCategoryId(original.getCategoryId());
         job.setWorkOrderId(original.getWorkOrderId());
+        job.setBatchId(original.getBatchId());
+        job.setVersion(original.getVersion());
 
         // 认领记录的数量/方式变了，工单上的已认领计数要跟着调整，
         // 校验和扣减都在一条 UPDATE 里做（见 increaseClaimedQuantity）

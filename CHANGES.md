@@ -183,3 +183,13 @@
 - 反馈：「计件项」单看名字不容易明白这一项要填什么；经用户多轮确认，最终名称定为「款式编号与构建账单」。新增／编辑工单共用表单的字段标签使用该名称，表示这一项选取该成衣厂某个款式的计件单价组合，决定款式编号、自动账单的类型和金额（下拉仍展示款式编号 · 类型 · 每件单价）。
 - 同一弹窗的相关文案统一：选择框内的提示词统一为「请选择款式编号」，必填校验也提示「请选择款式编号」；未选时预览说明为「款式编号、账单类型、计件单价和金额会自动带出，不能手动填写」，款式待带出占位为「选择后自动带出」。加载、无可用项、失效、历史工单提示均改用「款式编号与构建账单」，不再让用户看到孤立的「计件项」或旧名称。后台菜单「成衣厂计件单价」与接口、字段名、业务逻辑均未变。
 - 仅改 `ledger-view/src/view/Home/JobWorkOrder.vue` 并重新 `npm run build`；无头 Edge 实测通过：新标签、选择框提示词、说明、必填校验正确显示，无旧文案与脚本异常，仅打开弹窗并触发校验未新增数据。临时验证账号已退出并删除。后端与镜像仍为 2.34。
+
+## 55. 账务锁定、结算单并发与回退、认领记录编辑边界（2026-12-18）
+
+按 12-18 业务自检，先修第 1/2/3 项：
+
+- 手工账单锁定：`FactoryBillServiceImpl` 的编辑/删除在事务内先 `SELECT ... FOR UPDATE` 锁行；账单已结清（settlement_status=1）或已被未作废结算单引用（`factory_bill_settlement_item` 中 fee_type=0 且所属结算单 flag=0）时一律拒绝，提示先作废对应结算单。自动账单的同步、锁定、删除也统一走同一拦截（原先只查已结清，漏了未结清结算单占用）。新增 `FactoryBillMapper.countActiveSettlementRefs`。
+- 调价重算范围：`FactoryBillMapper.updateBillAmountByPieceRate` 增加 `settlement_status = 0` 和排除未作废结算单引用；调价后提示文案同步说明只重算未结清且未计入结算单的账单。
+- 结算单并发与回退：新增 `FactoryBillMapper.lockFactoryForUpdate`，`snapshotOnExport` 先锁成衣厂行、再 `FOR UPDATE` 查同区间未结清结算单，避免并发生成重复快照；`settle`、`voidSettlement` 对结算单行加 `FOR UPDATE`；`voidSettlement` 加 `@Transactional(rollbackFor = Exception.class)`；`settle` 时模具费跟随结算单状态双向同步（已结清→已结算；从已结清调低退回→未结算）。
+- 认领记录编辑边界：`updateJobInfo` 仅允许修改数量和工作方式，员工、工厂、床号、款式、创建日期、工作类型、工单归属、床ID、版本号一律按原记录回填；数量与工作方式必须大于 0。
+- 验证：后端 `mvn test` 通过（MoneyUtilTest 8、FactoryBillExportSortUtilTest 4、GlobalExceptionHandlerTest 3）；未改前端、数据库脚本和线上数据；自检里的 4-9 项未动。

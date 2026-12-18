@@ -232,18 +232,23 @@ public class FactoryBillServiceImpl extends LedgerServiceImpl<FactoryBillMapper,
     public Result<Object> updateFactoryBillInfo(FactoryBill bill, boolean confirmDuplicate) {
 
         // 判断传递过来的对象是否为空
-        if (ObjectUtil.isEmpty(bill)) {
+        if (ObjectUtil.isEmpty(bill) || bill.getId() == null) {
             throw new BizException("参数为空");
         }
 
         // 查询原账单，避免更新时未传 factoryId/quantity 导致计算失败
-        FactoryBill originalBill = getById(bill.getId());
+        FactoryBill originalBill = lambdaQuery()
+                .eq(FactoryBill::getId, bill.getId())
+                .last("for update")
+                .one();
         if (ObjectUtil.isEmpty(originalBill)) {
             throw new BizException("账单不存在");
         }
         if (originalBill.getWorkOrderId() != null) {
             throw new BizException("该账单由工单自动生成，请到工单管理修改对应工单");
         }
+        // 已结清或已计入（未作废）结算单的账单一律锁死，要改先作废结算单
+        assertBillNotLocked(originalBill, "修改");
         // 手工修改不能把一张手工账单改成自动账单，结算状态也只由结算流程维护
         bill.setWorkOrderId(null);
         bill.setSettlementStatus(originalBill.getSettlementStatus());
@@ -330,19 +335,33 @@ public class FactoryBillServiceImpl extends LedgerServiceImpl<FactoryBillMapper,
     @Transactional(rollbackFor = Exception.class)
     public Result<Object> deleteFactoryBillInfo(Integer id) {
 
-        FactoryBill originalBill = getById(id);
+        FactoryBill originalBill = lambdaQuery()
+                .eq(FactoryBill::getId, id)
+                .last("for update")
+                .one();
         if (ObjectUtil.isEmpty(originalBill)) {
             throw new BizException("删除账单失败：该账单不存在或已被删除");
         }
         if (originalBill.getWorkOrderId() != null) {
             throw new BizException("该账单由工单自动生成，请到工单管理删除对应工单");
         }
+        assertBillNotLocked(originalBill, "删除");
 
         if (!removeById(id)) {
             throw new BizException("删除账单失败：该账单不存在或已被删除，请刷新后重试");
         }
 
         return Result.ok();
+    }
+
+    /**
+     * 已结清、或已被未作废结算单计入的账单不允许修改/删除，必须先作废对应结算单。
+     */
+    private void assertBillNotLocked(FactoryBill bill, String action) {
+        if (Integer.valueOf(1).equals(bill.getSettlementStatus())
+                || factoryBillMapper.countActiveSettlementRefs(bill.getId()) > 0) {
+            throw new BizException("该账单已结清或已计入结算单，不能" + action + "；请先作废对应结算单");
+        }
     }
 
     /**
@@ -442,9 +461,7 @@ public class FactoryBillServiceImpl extends LedgerServiceImpl<FactoryBillMapper,
         if (!changed) {
             return;
         }
-        if (Integer.valueOf(1).equals(bill.getSettlementStatus())) {
-            throw new BizException("该工单对应的工厂账单已结清，不能修改会影响账单金额、工厂、床号、款式、计价项、数量或日期；请先撤销结清");
-        }
+        assertBillNotLocked(bill, "修改会影响账单金额、工厂、床号、款式、计价项、数量或日期（工单未修改）");
         bill.setFactoryId(desired.getFactoryId());
         bill.setNumber(desired.getNumber());
         bill.setPieceRateId(desired.getPieceRateId());
@@ -464,9 +481,7 @@ public class FactoryBillServiceImpl extends LedgerServiceImpl<FactoryBillMapper,
         if (bill == null) {
             return;
         }
-        if (Integer.valueOf(1).equals(bill.getSettlementStatus())) {
-            throw new BizException("该工单对应的工厂账单已结清，不能删除工单；请先撤销结清");
-        }
+        assertBillNotLocked(bill, "删除工单");
         if (!removeById(bill.getId())) {
             throw new BizException("删除工单失败：对应的工厂账单未能删除，请刷新后重试");
         }
@@ -482,9 +497,6 @@ public class FactoryBillServiceImpl extends LedgerServiceImpl<FactoryBillMapper,
         if (bill == null) {
             throw new BizException("该工单已选择计件项，但找不到对应的工厂账单，请先核对账单数据，工单未修改");
         }
-        if (!Integer.valueOf(1).equals(bill.getSettlementStatus())) {
-            return;
-        }
         boolean billFieldChanged = !Objects.equals(original.getFactoryId(), updated.getFactoryId())
                 || !Objects.equals(original.getNumber(), updated.getNumber())
                 || !Objects.equals(original.getStyleNumber(), updated.getStyleNumber())
@@ -492,7 +504,7 @@ public class FactoryBillServiceImpl extends LedgerServiceImpl<FactoryBillMapper,
                 || !Objects.equals(original.getQuantity(), updated.getQuantity())
                 || !Objects.equals(original.getCreatedDate(), updated.getCreatedDate());
         if (billFieldChanged) {
-            throw new BizException("该工单对应的工厂账单已结清，不能修改影响账单金额、工厂、床号、款式、计价项、数量或日期；请先撤销结清");
+            assertBillNotLocked(bill, "修改会影响账单金额、工厂、床号、款式、计价项、数量或日期（工单未修改）");
         }
     }
 

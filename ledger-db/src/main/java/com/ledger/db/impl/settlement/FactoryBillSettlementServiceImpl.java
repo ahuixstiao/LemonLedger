@@ -76,6 +76,10 @@ public class FactoryBillSettlementServiceImpl implements IFactoryBillSettlementS
             totalAmount = totalAmount.add(Objects.requireNonNullElse(moldFee.getFee(), BigDecimal.ZERO));
         }
 
+        // 同一工厂的结算单快照串行化：锁住成衣厂行，避免并发生成重复的未结清结算单；
+        // 同时配合下面的 FOR UPDATE，避免刷新与结清/作废交叉。
+        billMapper.lockFactoryForUpdate(factoryId);
+
         // 同一区间还没结清的那条，直接把金额和明细刷新掉，免得每点一次导出就多一条
         FactoryBillSettlement settlement = settlementMapper.selectOne(new LambdaQueryWrapper<FactoryBillSettlement>()
                 .eq(FactoryBillSettlement::getFactoryId, factoryId)
@@ -86,7 +90,7 @@ public class FactoryBillSettlementServiceImpl implements IFactoryBillSettlementS
                 .eq(endDate != null, FactoryBillSettlement::getEndDate, endDate)
                 .isNull(endDate == null, FactoryBillSettlement::getEndDate)
                 .orderByDesc(FactoryBillSettlement::getId)
-                .last("limit 1"));
+                .last("limit 1 for update"));
 
         boolean create = settlement == null;
         if (create) {
@@ -188,7 +192,9 @@ public class FactoryBillSettlementServiceImpl implements IFactoryBillSettlementS
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Result<Object> settle(Integer id, BigDecimal paidAmount, LocalDate paidDate, String remark) {
-        FactoryBillSettlement settlement = settlementMapper.selectById(id);
+        FactoryBillSettlement settlement = settlementMapper.selectOne(new LambdaQueryWrapper<FactoryBillSettlement>()
+                .eq(FactoryBillSettlement::getId, id)
+                .last("for update"));
         if (settlement == null || Objects.equals(settlement.getFlag(), 1)) {
             throw new BizException("结算单不存在或已作废");
         }
@@ -217,10 +223,10 @@ public class FactoryBillSettlementServiceImpl implements IFactoryBillSettlementS
                 : (paid.compareTo(total) >= 0 ? FactoryBillSettlement.STATUS_PAID : FactoryBillSettlement.STATUS_PARTIAL));
         settlementMapper.updateById(settlement);
 
-        // 结清时把快照里的模具费一并置为已结算
-        if (Objects.equals(settlement.getStatus(), FactoryBillSettlement.STATUS_PAID)) {
-            moldFeeService.markPaidByIds(queryMoldFeeIds(id), FactoryMoldFee.STATUS_PAID);
-        }
+        // 模具费状态跟着结算单走：结清时置为已结算；从已结清调低、退回到部分/未结清时同步退回未结算
+        moldFeeService.markPaidByIds(queryMoldFeeIds(id),
+                Objects.equals(settlement.getStatus(), FactoryBillSettlement.STATUS_PAID)
+                        ? FactoryMoldFee.STATUS_PAID : FactoryMoldFee.STATUS_UNPAID);
 
         // 重算快照里各账单的结算状态：只有出现在「已结清」结算单里的账单才算已结清
         recomputeBillSettlementStatus(queryBillIds(id));
@@ -229,8 +235,11 @@ public class FactoryBillSettlementServiceImpl implements IFactoryBillSettlementS
 
     /** 作废结算单，结算单与明细一起逻辑删除。 */
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public Result<Object> voidSettlement(Integer id) {
-        FactoryBillSettlement settlement = settlementMapper.selectById(id);
+        FactoryBillSettlement settlement = settlementMapper.selectOne(new LambdaQueryWrapper<FactoryBillSettlement>()
+                .eq(FactoryBillSettlement::getId, id)
+                .last("for update"));
         if (settlement == null || Objects.equals(settlement.getFlag(), 1)) {
             throw new BizException("结算单不存在或已作废");
         }

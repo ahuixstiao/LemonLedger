@@ -235,7 +235,7 @@ public class FactoryPieceRateServiceImpl extends LedgerServiceImpl<FactoryPieceR
         }
 
         if (priceChanged) {
-            return Result.ok("单价已更新，同步重算 " + affectedBills + " 张未结清账单（已结清账单保持原额）",
+            return Result.ok("单价已更新，同步重算 " + affectedBills + " 张未结清且未计入结算单的账单（已结清或已计入结算单的保持原额）",
                     Map.of("affectedBills", affectedBills));
         }
         return Result.ok();

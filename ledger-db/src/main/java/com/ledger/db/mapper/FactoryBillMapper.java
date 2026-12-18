@@ -9,6 +9,7 @@ import com.ledger.db.entity.dto.GrossTrendPointDTO;
 import com.ledger.db.entity.dto.ReconcileRowDTO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
 import java.math.BigDecimal;
@@ -37,11 +38,34 @@ public interface FactoryBillMapper extends BaseMapper<FactoryBill> {
     @Update("UPDATE factory_bill SET bill = ROUND(quantity * #{price}, 2) "
             + "WHERE piece_rate_id = #{pieceRateId} AND flag = 0 "
             + "AND created_date BETWEEN #{startDate} AND #{endDate} "
-            + "AND (work_order_id IS NULL OR settlement_status = 0)")
+            + "AND settlement_status = 0 "
+            + "AND NOT EXISTS (SELECT 1 FROM factory_bill_settlement_item i "
+            + "JOIN factory_bill_settlement s ON s.id = i.settlement_id AND s.flag = 0 "
+            + "WHERE i.flag = 0 AND i.fee_type = 0 AND i.bill_id = factory_bill.id)")
     int updateBillAmountByPieceRate(@Param("pieceRateId") Integer pieceRateId,
                                     @Param("price") BigDecimal price,
                                     @Param("startDate") String startDate,
                                     @Param("endDate") String endDate);
+
+    /**
+     * 统计账单被未作废结算单引用的次数（只算账单类型的明细，模具费不算）。
+     *
+     * @param billId 账单ID
+     * @return 引用次数
+     */
+    @Select("SELECT COUNT(1) FROM factory_bill_settlement_item i "
+            + "JOIN factory_bill_settlement s ON s.id = i.settlement_id AND s.flag = 0 "
+            + "WHERE i.flag = 0 AND i.fee_type = 0 AND i.bill_id = #{billId}")
+    int countActiveSettlementRefs(@Param("billId") Integer billId);
+
+    /**
+     * 锁住成衣厂这一行，用于串行化同一工厂的结算单快照导出/刷新。
+     *
+     * @param factoryId 成衣厂ID
+     * @return 成衣厂ID，不存在时返回 null
+     */
+    @Select("SELECT id FROM factory WHERE id = #{factoryId} FOR UPDATE")
+    Integer lockFactoryForUpdate(@Param("factoryId") Integer factoryId);
 
     /**
      * 按条件查询成衣厂账单列表（款式来源于计件单价表）
