@@ -169,6 +169,9 @@ public class FactoryBillServiceImpl extends LedgerServiceImpl<FactoryBillMapper,
         if (ObjectUtil.isNull(bill.getQuantity())) {
             throw new BizException("数量不能为空");
         }
+        if (bill.getQuantity() <= 0) {
+            throw new BizException("数量必须大于 0");
+        }
         if (StrUtil.isBlank(bill.getNumber())) {
             throw new BizException("床号不能为空");
         }
@@ -293,6 +296,9 @@ public class FactoryBillServiceImpl extends LedgerServiceImpl<FactoryBillMapper,
         if (quantity == null) {
             throw new BizException("数量不能为空");
         }
+        if (quantity <= 0) {
+            throw new BizException("数量必须大于 0");
+        }
 
         // 回填 pieceRateId，保证账单与计件单价绑定一致
         bill.setPieceRateId(pieceRateId);
@@ -410,6 +416,9 @@ public class FactoryBillServiceImpl extends LedgerServiceImpl<FactoryBillMapper,
         }
         if (workOrder.getCreatedDate() == null || workOrder.getQuantity() == null) {
             throw new BizException("工单缺少日期或数量，无法自动生成工厂账单");
+        }
+        if (workOrder.getQuantity() <= 0) {
+            throw new BizException("工单数量必须大于 0，无法自动生成工厂账单");
         }
         FactoryBill bill = buildAutoBill(workOrder);
         FactoryPieceRate matchedPrice = factoryPieceRateService.getById(workOrder.getPieceRateId());

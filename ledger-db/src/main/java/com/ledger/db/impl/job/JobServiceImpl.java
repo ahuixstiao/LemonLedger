@@ -159,6 +159,10 @@ public class JobServiceImpl extends LedgerServiceImpl<JobMapper, Job> implements
      */
     private Result<Object> saveJobRecord(Job job) {
 
+        if (ObjectUtil.isNull(job.getQuantity()) || job.getQuantity() <= 0) {
+            throw new BizException("数量必须大于 0");
+        }
+
         // 判断前端是否传递了 modeId
         if (ObjectUtil.isNull(job.getModeId()) || job.getModeId().equals(0)) {
             // 如果未传递则向数据库查询

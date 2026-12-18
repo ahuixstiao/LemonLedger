@@ -6,12 +6,14 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ledger.common.exception.BizException;
 import com.ledger.common.result.Result;
+import com.ledger.common.util.MoneyUtil;
 import com.ledger.db.entity.Batch;
 import com.ledger.db.entity.Employee;
 import com.ledger.db.entity.FactoryBill;
 import com.ledger.db.entity.FactoryPieceRate;
 import com.ledger.db.entity.FactoryStyle;
 import com.ledger.db.entity.Job;
+import com.ledger.db.entity.JobPieceRate;
 import com.ledger.db.entity.JobWorkOrder;
 import com.ledger.db.entity.dto.JobWorkOrderDTO;
 import com.ledger.db.entity.dto.JobWorkOrderProgressDTO;
@@ -24,13 +26,18 @@ import com.ledger.db.service.IEmployeeService;
 import com.ledger.db.service.factory.IFactoryBillService;
 import com.ledger.db.service.factory.IFactoryPieceRateService;
 import com.ledger.db.service.factory.IFactoryStyleService;
+import com.ledger.db.service.job.IJobPieceRateService;
 import com.ledger.db.service.job.IJobWorkOrderService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -58,6 +65,8 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
     private final IFactoryStyleService factoryStyleService;
 
     private final IFactoryBillService factoryBillService;
+
+    private final IJobPieceRateService jobPieceRateService;
 
     /**
      * 按条件统计工单合计，供列表底部展示（不分页，覆盖整个筛选结果）。
@@ -149,6 +158,9 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
         if (ObjectUtil.isNull(workOrder.getPieceRateId())) {
             throw new BizException("请选择工厂计件项");
         }
+        if (ObjectUtil.isNull(workOrder.getQuantity()) || workOrder.getQuantity() <= 0) {
+            throw new BizException("数量必须大于 0");
+        }
         // 新增时主键、版本、逻辑删除标记和床关联均由服务端维护，不能沿用请求里的值
         workOrder.setId(null);
         workOrder.setVersion(0);
@@ -221,6 +233,9 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
         if (ObjectUtil.isNull(workOrder.getQuantity())) {
             throw new BizException("数量不能为空");
         }
+        if (workOrder.getQuantity() <= 0) {
+            throw new BizException("数量必须大于 0");
+        }
         if (ObjectUtil.isNull(workOrder.getCategoryId())) {
             throw new BizException("请选择工作类型");
         }
@@ -248,11 +263,11 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
         // 数量不能被改到「已经认领的量」以下：
         // 一床布压花、刮胶各领一遍，用的是同一个预设数量，所以只要任一个工种已经领了，
         // 数量就不能小于它，否则那部分认领记录就凭空超出工单了。
+        // 已认领数量以 job 明细汇总为准：工单上的计数列只是加速用的冗余列，和明细可能不一致。
         Integer newQuantity = workOrder.getQuantity();
         if (ObjectUtil.isNotNull(newQuantity) && !newQuantity.equals(original.getQuantity())) {
-            int claimed = Math.max(
-                    ObjectUtil.defaultIfNull(original.getClaimedEmboss(), 0),
-                    ObjectUtil.defaultIfNull(original.getClaimedGlue(), 0));
+            int claimed = ObjectUtil.defaultIfNull(
+                    jobMapper.selectMaxClaimedQuantity(original.getId()), 0);
             if (newQuantity < claimed) {
                 throw new BizException("该工单已被认领 " + claimed + " 件，数量不能小于 " + claimed
                         + "；如需下调，请先撤销多出来的认领记录");
@@ -262,6 +277,12 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
         if (wasMapped) {
             // 先锁住来源账单再改床/工单：已结清时提前拒绝；并发结清要等本事务结束才可继续
             factoryBillService.lockEditableAutoBill(original, workOrder);
+        }
+
+        // 工单工作类型改了，已认领的工作记录（categoryId 是认领时抄的）要一起改成新工作类型，
+        // 并按新工作类型对应的员工计件单价重算工资；缺价则整单回滚，不留下半新半旧的记录。
+        if (!Objects.equals(original.getCategoryId(), workOrder.getCategoryId())) {
+            syncClaimedJobCategories(original.getId(), workOrder.getCategoryId());
         }
 
         // 计数列只由认领/撤销维护，编辑工单时不能用请求里的值覆盖
@@ -392,13 +413,12 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
             throw new BizException("删除工单失败：该工单不存在或已被删除");
         }
 
-        int claimedEmboss = ObjectUtil.defaultIfNull(workOrder.getClaimedEmboss(), 0);
-        int claimedGlue = ObjectUtil.defaultIfNull(workOrder.getClaimedGlue(), 0);
-        if (claimedEmboss > 0 || claimedGlue > 0) {
-            Long claimedCount = jobMapper.selectCount(
-                    Wrappers.<Job>lambdaQuery()
-                            .eq(Job::getWorkOrderId, id)
-                            .eq(Job::getFlag, 0));
+        // 以实际工作记录为准判断能否删除；只看工单计数列会漏掉「计数为 0 但有残留 Job」的情况
+        Long claimedCount = jobMapper.selectCount(
+                Wrappers.<Job>lambdaQuery()
+                        .eq(Job::getWorkOrderId, id)
+                        .eq(Job::getFlag, 0));
+        if (claimedCount != null && claimedCount > 0) {
             throw new BizException("该工单已有 " + ObjectUtil.defaultIfNull(claimedCount, 0L)
                     + " 条认领记录，不能直接删除；请先撤销认领");
         }
@@ -415,6 +435,44 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
             batchService.deleteIfEmpty(workOrder.getBatchId());
         }
         return Result.ok();
+    }
+
+    /**
+     * 工单改工作类型时，把该工单下未删除的已认领工作记录同步改成新工作类型并重算工资。
+     */
+    private void syncClaimedJobCategories(Integer workOrderId, Integer newCategoryId) {
+        List<Job> claimedJobs = jobMapper.selectList(
+                Wrappers.<Job>lambdaQuery()
+                        .eq(Job::getWorkOrderId, workOrderId)
+                        .eq(Job::getFlag, 0));
+        if (claimedJobs.isEmpty()) {
+            return;
+        }
+        List<JobPieceRate> rates = jobPieceRateService.lambdaQuery()
+                .eq(JobPieceRate::getCategoryId, newCategoryId)
+                .list();
+        Map<Integer, BigDecimal> priceByMode = new HashMap<>();
+        for (JobPieceRate rate : rates) {
+            if (rate.getModeId() != null && rate.getPrice() != null
+                    && rate.getPrice().signum() > 0) {
+                priceByMode.putIfAbsent(rate.getModeId(), rate.getPrice());
+            }
+        }
+        for (Job job : claimedJobs) {
+            BigDecimal price = job.getModeId() == null ? null : priceByMode.get(job.getModeId());
+            if (price == null) {
+                throw new BizException("该工单已被认领，但员工计件单价里缺少新工作类型对应的价格，"
+                        + "不能修改工作类型；请先补充员工计件单价");
+            }
+            job.setCategoryId(newCategoryId);
+            if (job.getQuantity() == null || job.getQuantity() <= 0) {
+                throw new BizException("该工单存在数量异常的工作记录，不能修改工作类型");
+            }
+            job.setSalary(MoneyUtil.scale(BigDecimal.valueOf(job.getQuantity()).multiply(price)));
+            if (jobMapper.updateById(job) != 1) {
+                throw new BizException("同步认领记录的工作类型失败，请刷新后重试");
+            }
+        }
     }
 
     /**

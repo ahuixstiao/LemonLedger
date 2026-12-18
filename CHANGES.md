@@ -193,3 +193,16 @@
 - 结算单并发与回退：新增 `FactoryBillMapper.lockFactoryForUpdate`，`snapshotOnExport` 先锁成衣厂行、再 `FOR UPDATE` 查同区间未结清结算单，避免并发生成重复快照；`settle`、`voidSettlement` 对结算单行加 `FOR UPDATE`；`voidSettlement` 加 `@Transactional(rollbackFor = Exception.class)`；`settle` 时模具费跟随结算单状态双向同步（已结清→已结算；从已结清调低退回→未结算）。
 - 认领记录编辑边界：`updateJobInfo` 仅允许修改数量和工作方式，员工、工厂、床号、款式、创建日期、工作类型、工单归属、床ID、版本号一律按原记录回填；数量与工作方式必须大于 0。
 - 验证：后端 `mvn test` 通过（MoneyUtilTest 8、FactoryBillExportSortUtilTest 4、GlobalExceptionHandlerTest 3）；未改前端、数据库脚本和线上数据；自检里的 4-9 项未动。
+
+## 56. 数量/单价正数校验、计件单价引用保护与唯一索引、模具费结算快照保护、工单改类型/删除（2026-12-18）
+
+按 12-18 业务自检继续修第 4–8 项：
+
+- 数量与单价正数校验：`FactoryBillServiceImpl` 手工账单新增/编辑、工单自动生成账单校验数量 > 0；`JobWorkOrderServiceImpl` 工单新增/编辑校验数量 > 0；`JobServiceImpl.saveJobRecord` 手工补录与认领共用写入校验数量 > 0；`FactoryPieceRateServiceImpl` 保存/更新计件单价校验单价 > 0；`JobPieceRateServiceImpl` 保存校验工作方式、工作类型、单价必填且单价 > 0。
+- 成衣厂计件单价引用保护：`FactoryPieceRateServiceImpl` 原先只查工单引用，现同时查 `factory_bill.piece_rate_id`（手工账单与自动账单都带此字段）；被引用后禁止更换工作类型、款式、成衣厂，删除也一并拦截。保存/更新补同款式+同工作类型判重，并捕获 `DuplicateKeyException` 转为业务提示。
+- 员工计件单价：`JobPieceRateServiceImpl` 保存/更新补同工作方式+同工作类型判重（排除自身）、记录存在校验，以及 `DuplicateKeyException` 转业务提示；原先这两个入口没有任何校验。
+- 唯一索引兜底：新增 `deploy/migrate-0.0.12-piece-rate-unique.sql`，用生成列 `active_flag = IF(flag = 0, 0, NULL)` 在 `factory_piece_rate(style_id, category_id, active_flag)` 和 `job_piece_rate(mode_id, category_id, active_flag)` 上建唯一索引，只约束未删除行，已逻辑删除的历史重复数据不受影响（执行前已在实库确认当前无重复的正常记录）。
+- 模具费结算快照保护：`FactoryMoldFeeServiceImpl` 修改、删除原先只拦已结算（status=1）；现通过 `FactoryBillSettlementItemMapper.countActiveReferencesByMoldFeeId` 查未作废结算单快照明细（fee_type=1、明细与结算单 flag=0），被计入的模具费禁止修改/删除，提示先作废结算单。
+- 工单改工作类型联动认领记录：`JobWorkOrderServiceImpl.updateWorkOrder` 工作类型变化时调用 `syncClaimedJobCategories`，把该工单未删除的 Job 记录 categoryId 改为新工作类型，按新工作类型查员工计件单价重算 salary；缺价或异常抛业务异常，整单事务回滚，不留半新半旧数据。
+- 工单数量与删除以明细为准：改数量时已认领上限改用 `JobMapper.selectMaxClaimedQuantity`（对 job 按 work_order_id + mode_id 分组 SUM 取最大值，flag=0），不再依赖工单上的计数列；删除工单改为直接统计 job 表未删除认领记录数 > 0 即拒绝，修复「计数为 0 但残留 Job」可删出孤儿记录的问题。
+- 验证：后端 `mvn clean compile` 与 `mvn test` 通过（MoneyUtilTest 8、FactoryBillExportSortUtilTest 4、GlobalExceptionHandlerTest 3，共 15 个）；未改前端；迁移脚本未在生产库执行，线上服务尚未重新部署。自检里的第 9 项（乐观锁/判重并发）不在本轮范围，未动。

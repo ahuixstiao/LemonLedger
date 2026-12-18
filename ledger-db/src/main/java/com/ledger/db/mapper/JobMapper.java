@@ -73,4 +73,16 @@ public interface JobMapper extends BaseMapper<Job> {
             @Param("startDate") String startDate,
             @Param("endDate") String endDate
     );
+
+    /**
+     * 取工单下各工作方式已认领数量的最大值（以 job 明细为准，不依赖工单上的计数列）。
+     *
+     * @param workOrderId 工单ID
+     * @return 已认领数量最大值；没有认领记录时为 0
+     */
+    @Select("SELECT COALESCE(MAX(total), 0) FROM ("
+            + "SELECT SUM(quantity) AS total FROM job "
+            + "WHERE work_order_id = #{workOrderId} AND flag = 0 GROUP BY mode_id"
+            + ") t")
+    Integer selectMaxClaimedQuantity(@Param("workOrderId") Integer workOrderId);
 }

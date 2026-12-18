@@ -8,6 +8,7 @@ import com.ledger.common.result.Result;
 import com.ledger.db.entity.FactoryMoldFee;
 import com.ledger.db.entity.dto.FactoryMoldFeeDto;
 import com.ledger.db.impl.LedgerServiceImpl;
+import com.ledger.db.mapper.FactoryBillSettlementItemMapper;
 import com.ledger.db.mapper.FactoryMoldFeeMapper;
 import com.ledger.db.service.factory.IFactoryMoldFeeService;
 import lombok.RequiredArgsConstructor;
@@ -36,6 +37,8 @@ public class FactoryMoldFeeServiceImpl extends LedgerServiceImpl<FactoryMoldFeeM
     private static final String IMAGE_SUB_DIR = "moldFee";
 
     private final FactoryMoldFeeMapper factoryMoldFeeMapper;
+
+    private final FactoryBillSettlementItemMapper settlementItemMapper;
 
     private final ImageStorage imageStorage;
 
@@ -84,6 +87,9 @@ public class FactoryMoldFeeServiceImpl extends LedgerServiceImpl<FactoryMoldFeeM
         if (ObjectUtil.equal(exists.getStatus(), FactoryMoldFee.STATUS_PAID)) {
             throw new BizException("已结算的模具费不能修改，请先作废对应结算单");
         }
+        if (settlementItemMapper.countActiveReferencesByMoldFeeId(exists.getId()) > 0) {
+            throw new BizException("该模具费已被未作废的结算单计入，不能修改；请先作废对应结算单");
+        }
         validateMoldFee(moldFee);
         // 金额、工厂、日期等业务字段可改；图片路径由专门的传图接口维护，这里不清掉
         moldFee.setStatus(null);
@@ -109,6 +115,9 @@ public class FactoryMoldFeeServiceImpl extends LedgerServiceImpl<FactoryMoldFeeM
         }
         if (ObjectUtil.equal(exists.getStatus(), FactoryMoldFee.STATUS_PAID)) {
             throw new BizException("已结算的模具费不能删除，请先作废对应结算单");
+        }
+        if (settlementItemMapper.countActiveReferencesByMoldFeeId(exists.getId()) > 0) {
+            throw new BizException("该模具费已被未作废的结算单计入，不能删除；请先作废对应结算单");
         }
         if (!removeById(id)) {
             throw new BizException("删除模具费失败，请重试");
