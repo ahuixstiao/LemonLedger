@@ -111,7 +111,7 @@
                 <strong>{{ selectedPieceRate ? `${formatMoney(selectedPieceRate.price)} / 件` : '—' }}</strong>
               </div>
               <div>
-                <span>工厂账单金额</span>
+                <span>账单金额</span>
                 <strong>{{ billAmountText }}</strong>
               </div>
             </div>
