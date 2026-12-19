@@ -246,6 +246,7 @@ CREATE TABLE `job_work_order` (
   `style_number` varchar(32) NOT NULL COMMENT '款式编号',
   `category_id` int NOT NULL COMMENT '工作类型，例如 小花、大花、裤页',
   `quantity` int NOT NULL COMMENT '数量',
+  `claim_multiplier` tinyint unsigned NOT NULL DEFAULT '1' COMMENT '认领倍数：1不翻倍；2仅工单可认领数量×2（账单不翻倍）',
   `claimed_emboss` int NOT NULL DEFAULT '0' COMMENT '已认领数量（压花，mode_id=1）',
   `claimed_glue` int NOT NULL DEFAULT '0' COMMENT '已认领数量（刮胶，mode_id=2）',
   `batch_id` int DEFAULT NULL COMMENT '床ID，关联 batch.id',
@@ -257,7 +258,8 @@ CREATE TABLE `job_work_order` (
   PRIMARY KEY (`id`),
   KEY `job_work_order_date_index` (`created_date`),
   KEY `job_work_order_factory_date_index` (`factory_id`,`created_date`),
-  KEY `job_work_order_batch_index` (`batch_id`)
+  KEY `job_work_order_batch_index` (`batch_id`),
+  CONSTRAINT `chk_job_work_order_claim_multiplier` CHECK (`claim_multiplier` in (1,2))
 ) ENGINE=InnoDB AUTO_INCREMENT=5849 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='工作工单表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 

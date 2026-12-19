@@ -111,16 +111,28 @@
                 <strong>{{ selectedPieceRate ? `${formatMoney(selectedPieceRate.price)} / 件` : '—' }}</strong>
               </div>
               <div>
-                <span>工单金额</span>
-                <strong>{{ workOrderAmountText }}</strong>
+                <span>工厂账单金额</span>
+                <strong>{{ billAmountText }}</strong>
+              </div>
+            </div>
+            <div class="rate-preview__counts">
+              <div>
+                <span>工单可认领</span>
+                <strong>
+                  {{ claimQuantityText }}
+                  <em v-if="baseQuantity !== null && selectedPieceRate && doubleQuantity" class="count-badge is-boost">仅工单 ×2</em>
+                </strong>
+              </div>
+              <div>
+                <span>工厂账单数量</span>
+                <strong>
+                  {{ billQuantityText }}
+                  <em v-if="baseQuantity !== null && selectedPieceRate && doubleQuantity" class="count-badge">不翻倍</em>
+                </strong>
               </div>
             </div>
             <p class="rate-preview__tip">
-              {{
-                selectedPieceRate
-                  ? `金额按单价 × ${doubleQuantity && data.workOrderDialogMode === 0 ? '×2 后的' : ''}数量自动计算，保存后自动记入该厂账单。`
-                  : '款式编号、账单类型、计件单价和金额会自动带出，不能手动填写。'
-              }}
+              {{ previewTip }}
             </p>
           </div>
         </template>
@@ -148,11 +160,11 @@
           </el-select>
         </el-form-item>
 
-        <el-form-item label="数量" prop="quantity">
+        <el-form-item label="基础数量" prop="quantity">
           <div class="qty-row">
-            <el-input v-model="workOrderFormModel.quantity" placeholder="输入数量" />
-            <el-checkbox v-if="data.workOrderDialogMode === 0" v-model="doubleQuantity" class="qty-double">
-              数量 ×2
+            <el-input v-model="workOrderFormModel.quantity" placeholder="输入基础数量" />
+            <el-checkbox v-model="doubleQuantity" class="qty-double" title="仅工单可认领数量 ×2，工厂账单数量不翻倍">
+              工单数量 ×2
             </el-checkbox>
           </div>
         </el-form-item>
@@ -265,7 +277,7 @@ import {
   resetReactiveForm,
   validateDialogForm
 } from '../Admin/AdminComponent/factoryCrudShared.js'
-import { confirmDelete, formatMoney } from '../Admin/adminShared.js'
+import { confirmDelete, formatMoney, formatNumber } from '../Admin/adminShared.js'
 import { useDialogShortcuts } from '../../base/dialogShortcuts.js'
 import { newSubmitKey } from '../../base/submitKey.js'
 import { recentDateRange } from '../../base/dateRange.js'
@@ -446,14 +458,37 @@ const selectedPieceRate = computed(() => {
   )
 })
 
-const workOrderAmountText = computed(() => {
-  if (!selectedPieceRate.value) return '—'
+// 表单输入始终是基础数量 Q：账单按 Q 计费；勾选 ×2 只把工单可认领/计薪数量放大为 2Q。
+const baseQuantity = computed(() => {
   const input = workOrderFormModel.quantity
-  if (input === '' || input === null || input === undefined) return '—'
+  if (input === '' || input === null || input === undefined) return null
   const quantity = Number(input)
-  if (!Number.isFinite(quantity) || quantity < 0) return '—'
-  const actualQuantity = doubleQuantity.value && data.workOrderDialogMode === 0 ? quantity * 2 : quantity
-  return formatMoney(Number(selectedPieceRate.value.price) * actualQuantity)
+  if (!Number.isFinite(quantity) || quantity < 0) return null
+  return quantity
+})
+
+const claimQuantityText = computed(() => {
+  if (!selectedPieceRate.value || baseQuantity.value === null) return '—'
+  return `${formatNumber(baseQuantity.value * (doubleQuantity.value ? 2 : 1))} 件`
+})
+
+const billQuantityText = computed(() => {
+  if (!selectedPieceRate.value || baseQuantity.value === null) return '—'
+  return `${formatNumber(baseQuantity.value)} 件`
+})
+
+const billAmountText = computed(() => {
+  if (!selectedPieceRate.value || baseQuantity.value === null) return '—'
+  return formatMoney(Number(selectedPieceRate.value.price) * baseQuantity.value)
+})
+
+const previewTip = computed(() => {
+  if (!selectedPieceRate.value) return '款式编号、账单类型、计件单价和金额会自动带出，不能手动填写。'
+  if (baseQuantity.value === null) return '输入基础数量后，会同时显示工单可认领数量和工厂账单数量。'
+  if (doubleQuantity.value) {
+    return `已勾选「工单数量 ×2」：只增加工单可认领数量，工厂账单仍按基础数量 ${formatNumber(baseQuantity.value)} 计算，保存后自动记入该厂账单。`
+  }
+  return '工单可认领数量和工厂账单数量都按基础数量计算，保存后自动记入该厂账单。'
 })
 
 // 每次选厂有一个递增序号，晚回来的旧请求不能覆盖当前工厂的选项。
@@ -617,19 +652,23 @@ const fetchWorkOrderSummary = async () => {
  */
 const createWorkOrder = async () => {
   const inputQuantity = Number(workOrderFormModel.quantity)
-  const quantity = doubleQuantity.value ? inputQuantity * 2 : inputQuantity
+  const claimMultiplier = doubleQuantity.value ? 2 : 1
+  const quantity = inputQuantity * claimMultiplier
   const payload = {
     factoryId: workOrderFormModel.factoryId,
     categoryId: workOrderFormModel.categoryId,
     pieceRateId: workOrderFormModel.pieceRateId,
     number: workOrderFormModel.number,
     quantity,
+    claimMultiplier,
     createdDate: workOrderFormModel.createdDate
   }
   const { data: res } = await saveWorkOrder(payload, workOrderSubmitKey.value)
   if (res.status === 200) {
     workOrderSubmitKey.value = newSubmitKey()
-    ElMessage.success(doubleQuantity.value ? `${res.message}（已按 ×2 记为 ${quantity} 件）` : res.message)
+    ElMessage.success(doubleQuantity.value
+      ? `${res.message}（工单可认领 ${quantity} 件，账单按基础数量 ${inputQuantity} 件）`
+      : res.message)
     //closeWorkOrderDialog()
     await fetchWorkOrderList()
   } else {
@@ -643,13 +682,16 @@ const createWorkOrder = async () => {
  * 更新工单。
  */
 const modifyWorkOrder = async () => {
+  const baseInputQuantity = Number(workOrderFormModel.quantity)
+  const claimMultiplier = doubleQuantity.value ? 2 : 1
   const payload = {
     id: workOrderFormModel.id,
     version: workOrderFormModel.version,
     factoryId: workOrderFormModel.factoryId,
     categoryId: workOrderFormModel.categoryId,
     number: workOrderFormModel.number,
-    quantity: Number(workOrderFormModel.quantity),
+    quantity: baseInputQuantity * claimMultiplier,
+    claimMultiplier,
     createdDate: workOrderFormModel.createdDate
   }
   if (isLegacyWorkOrder.value) {
@@ -659,7 +701,9 @@ const modifyWorkOrder = async () => {
   }
   const { data: res } = await updateWorkOrder(payload)
   if (res.status === 200) {
-    ElMessage.success(res.message)
+    ElMessage.success(doubleQuantity.value
+      ? `${res.message}：工单可认领 ${payload.quantity} 件，账单按基础数量 ${baseInputQuantity} 件`
+      : res.message)
     closeWorkOrderDialog()
     await fetchWorkOrderList()
   } else {
@@ -700,7 +744,7 @@ const onWorkOrderFilterReset = () => {
 }
 
 const workOrderFormRef = ref()
-// 添加工单时勾选，提交的数量按输入值 ×2
+// 勾选时仅工单可认领/计薪数量 ×2（quantity=基础数量×2），工厂账单仍按基础数量。
 const doubleQuantity = ref(false)
 /** 提交幂等 key：打开弹窗时生成，成功后换新 */
 const workOrderSubmitKey = ref('')
@@ -742,6 +786,13 @@ const openEditWorkOrderDialog = workOrder => {
   clearPieceRateOptions()
   const hasPieceRate = workOrder.pieceRateId !== null && workOrder.pieceRateId !== undefined && workOrder.pieceRateId !== ''
   data.editingLegacyWorkOrder = !hasPieceRate
+  // 落库 quantity 是工单可认领总量；回填表单时还原为基础数量，账单不随倍数变化。
+  const savedMultiplier = Number(workOrder.claimMultiplier) === 2 ? 2 : 1
+  const savedQuantity = Number(workOrder.quantity)
+  const baseInputQuantity = Number.isFinite(savedQuantity) && savedQuantity % savedMultiplier === 0
+    ? savedQuantity / savedMultiplier
+    : workOrder.quantity
+  doubleQuantity.value = savedMultiplier === 2
   Object.assign(workOrderFormModel, {
     id: workOrder.id,
     version: workOrder.version,
@@ -750,7 +801,7 @@ const openEditWorkOrderDialog = workOrder => {
     number: workOrder.number,
     styleNumber: workOrder.styleNumber,
     categoryId: workOrder.categoryId,
-    quantity: workOrder.quantity,
+    quantity: baseInputQuantity,
     createdDate: workOrder.createdDate
   })
   data.workOrderDialogMode = 1
@@ -901,7 +952,7 @@ const workOrderFormRules = reactive({
   styleNumber: [{ required: true, message: '请输入款式编号', trigger: 'blur' }],
   categoryId: [{ required: true, message: '请选择工作类型', trigger: 'change' }],
   quantity: [
-    { required: true, message: '请输入数量', trigger: 'blur' },
+    { required: true, message: '请输入基础数量', trigger: 'blur' },
     onlyNumberRule
   ],
   createdDate: [{ required: true, message: '请选择工单日期', trigger: 'change' }]
@@ -1060,6 +1111,49 @@ useDialogShortcuts({
 }
 
 .rate-preview__metrics > div:last-child strong {
+  color: #b45309;
+}
+
+.rate-preview__counts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed #bfdbfe;
+}
+
+.rate-preview__counts > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rate-preview__counts strong {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.count-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #475569;
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 19px;
+  white-space: nowrap;
+}
+
+.count-badge.is-boost {
+  background: #ffedd5;
   color: #b45309;
 }
 

@@ -23,6 +23,8 @@ public class JobWorkOrderDTO implements Serializable {
     private Integer categoryId;
     private String category;
     private Integer quantity;
+    /** 认领倍数：1 不翻倍；2 仅工单可认领数量 ×2（账单不翻倍） */
+    private Integer claimMultiplier;
     private String createdDate;
     private Integer flag;
 

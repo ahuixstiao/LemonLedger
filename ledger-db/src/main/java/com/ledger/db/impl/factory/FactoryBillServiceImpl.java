@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ledger.common.exception.BizException;
 import com.ledger.common.result.Result;
 import com.ledger.common.util.MoneyUtil;
+import com.ledger.common.util.WorkOrderQuantityUtil;
 import com.ledger.db.entity.Batch;
 import com.ledger.db.entity.FactoryBill;
 import com.ledger.db.impl.LedgerServiceImpl;
@@ -435,11 +436,14 @@ public class FactoryBillServiceImpl extends LedgerServiceImpl<FactoryBillMapper,
         if (matchedPrice.getPrice() == null) {
             throw new BizException("工单选择的计件项还没有填写单价，请先到「成衣厂计件单价」完善");
         }
+        // 数量 ×2 只翻倍工单的可认领/计薪数量；账单恒按基础数量 Q 计费
+        int billQuantity = WorkOrderQuantityUtil.resolveBillQuantity(
+                workOrder.getQuantity(), workOrder.getClaimMultiplier());
         FactoryBill bill = new FactoryBill();
         bill.setPieceRateId(matchedPrice.getId());
-        bill.setQuantity(workOrder.getQuantity());
+        bill.setQuantity(billQuantity);
         bill.setCreatedDate(workOrder.getCreatedDate());
-        bill.setBill(MoneyUtil.scale(BigDecimal.valueOf(workOrder.getQuantity()).multiply(matchedPrice.getPrice())));
+        bill.setBill(MoneyUtil.scale(BigDecimal.valueOf(billQuantity).multiply(matchedPrice.getPrice())));
         return bill;
     }
 
@@ -564,11 +568,18 @@ public class FactoryBillServiceImpl extends LedgerServiceImpl<FactoryBillMapper,
                 || !Objects.equals(original.getNumber(), updated.getNumber())
                 || !Objects.equals(original.getStyleNumber(), updated.getStyleNumber())
                 || !Objects.equals(original.getPieceRateId(), updated.getPieceRateId())
-                || !Objects.equals(original.getQuantity(), updated.getQuantity())
+                || resolveBillQuantity(original) != resolveBillQuantity(updated)
                 || !Objects.equals(original.getCreatedDate(), updated.getCreatedDate());
         if (billFieldChanged) {
             assertBillNotLocked(bill, "修改会影响账单金额、工厂、床号、款式、计价项、数量或日期（工单未修改）");
         }
+    }
+
+    /**
+     * 工单对应的账单基础数量。倍数只改变工单可认领数量，不改变账单计费数量。
+     */
+    private int resolveBillQuantity(JobWorkOrder workOrder) {
+        return WorkOrderQuantityUtil.resolveBillQuantity(workOrder.getQuantity(), workOrder.getClaimMultiplier());
     }
 
     /**

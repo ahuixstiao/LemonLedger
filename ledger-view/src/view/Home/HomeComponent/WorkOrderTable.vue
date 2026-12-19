@@ -14,7 +14,10 @@
             <CategoryTag :name="row.category" :id="row.categoryId" />
           </p>
           <div class="m-item__foot">
-            <span class="num">{{ formatNumber(row.quantity) }} 件</span>
+            <span class="num">
+              {{ formatNumber(row.quantity) }} 件
+              <em v-if="Number(row.claimMultiplier) === 2" class="qty-boost" title="工单可认领数量已 ×2，工厂账单按基础数量计算">×2</em>
+            </span>
             <span class="num">压花 {{ formatNumber(row.claimedEmboss) }}</span>
             <span class="num">刮胶 {{ formatNumber(row.claimedGlue) }}</span>
             <span class="date-cell">{{ formatDate(row.createdDate) }}</span>
@@ -81,7 +84,10 @@
       </el-table-column>
       <el-table-column prop="quantity" label="数量" align="center" min-width="76">
         <template #default="scope">
-          <span class="num">{{ formatNumber(scope.row.quantity) }}</span>
+          <span class="num">
+            {{ formatNumber(scope.row.quantity) }}
+            <em v-if="Number(scope.row.claimMultiplier) === 2" class="qty-boost" title="工单可认领数量已 ×2，工厂账单按基础数量计算">×2</em>
+          </span>
         </template>
       </el-table-column>
       <el-table-column prop="claimedEmboss" label="已认领·压花" align="center" min-width="100">
@@ -190,6 +196,20 @@ const summaryItems = computed(() => [
 .status-pill.is-remaining {
   background: #fff4e6;
   color: #d97706;
+}
+
+.qty-boost {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: #fff4e6;
+  color: #b45309;
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  vertical-align: baseline;
 }
 
 .m-item__top .status-pill {

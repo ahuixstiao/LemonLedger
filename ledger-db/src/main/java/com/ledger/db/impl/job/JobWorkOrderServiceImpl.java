@@ -7,6 +7,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ledger.common.exception.BizException;
 import com.ledger.common.result.Result;
 import com.ledger.common.util.MoneyUtil;
+import com.ledger.common.util.WorkOrderQuantityUtil;
 import com.ledger.db.entity.Batch;
 import com.ledger.db.entity.Employee;
 import com.ledger.db.entity.FactoryBill;
@@ -164,6 +165,10 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
         if (ObjectUtil.isNull(workOrder.getQuantity()) || workOrder.getQuantity() <= 0) {
             throw new BizException("数量必须大于 0");
         }
+        // 未传倍数视为不翻倍；提交的 quantity 是工单可认领总量，必须是倍数能整除的基础数量之和
+        int claimMultiplier = WorkOrderQuantityUtil.normalizeClaimMultiplier(workOrder.getClaimMultiplier());
+        WorkOrderQuantityUtil.resolveBillQuantity(workOrder.getQuantity(), claimMultiplier);
+        workOrder.setClaimMultiplier(claimMultiplier);
         // 新增时主键、版本、逻辑删除标记和床关联均由服务端维护，不能沿用请求里的值
         workOrder.setId(null);
         workOrder.setVersion(0);
@@ -229,6 +234,11 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
         workOrder.setStyleNumber(ObjectUtil.defaultIfNull(workOrder.getStyleNumber(), original.getStyleNumber()));
         workOrder.setCategoryId(ObjectUtil.defaultIfNull(workOrder.getCategoryId(), original.getCategoryId()));
         workOrder.setQuantity(ObjectUtil.defaultIfNull(workOrder.getQuantity(), original.getQuantity()));
+        // 部分更新未带倍数时保留原口径；老数据空值按 1 倍
+        int claimMultiplier = workOrder.getClaimMultiplier() == null
+                ? WorkOrderQuantityUtil.normalizeClaimMultiplier(original.getClaimMultiplier())
+                : WorkOrderQuantityUtil.normalizeClaimMultiplier(workOrder.getClaimMultiplier());
+        workOrder.setClaimMultiplier(claimMultiplier);
         workOrder.setCreatedDate(ObjectUtil.defaultIfNull(workOrder.getCreatedDate(), original.getCreatedDate()));
         // 版本校验：客户端回传的版本号过期说明别人已改过这张工单，直接拒绝，不能用旧表单覆盖
         if (workOrder.getVersion() != null && !Objects.equals(workOrder.getVersion(), original.getVersion())) {
@@ -245,6 +255,7 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
         if (workOrder.getQuantity() <= 0) {
             throw new BizException("数量必须大于 0");
         }
+        WorkOrderQuantityUtil.resolveBillQuantity(workOrder.getQuantity(), claimMultiplier);
         if (ObjectUtil.isNull(workOrder.getCategoryId())) {
             throw new BizException("请选择工作类型");
         }
@@ -372,8 +383,15 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
                 || !Objects.equals(original.getNumber(), updated.getNumber())
                 || !Objects.equals(original.getStyleNumber(), updated.getStyleNumber())
                 || !Objects.equals(original.getPieceRateId(), updated.getPieceRateId())
-                || !Objects.equals(original.getQuantity(), updated.getQuantity())
+                || resolveBillQuantity(original) != resolveBillQuantity(updated)
                 || !Objects.equals(original.getCreatedDate(), updated.getCreatedDate());
+    }
+
+    /**
+     * 账单只认基础数量；仅切换认领倍数而基础数量不变时，不应误锁或重写账单。
+     */
+    private int resolveBillQuantity(JobWorkOrder workOrder) {
+        return WorkOrderQuantityUtil.resolveBillQuantity(workOrder.getQuantity(), workOrder.getClaimMultiplier());
     }
 
     /**

@@ -44,9 +44,16 @@ public class JobWorkOrder extends ParentEntity {
     private Integer categoryId;
 
     /**
-     * 数量
+     * 工单可认领、可计薪的总数量。
+     * 勾选数量 ×2 时它是基础数量的 2 倍；成衣厂账单不跟着翻倍。
      */
     private Integer quantity;
+
+    /**
+     * 认领倍数：1 = 不翻倍；2 = 仅工单可认领数量 ×2。
+     * 历史数据默认 1；基础数量（也是自动账单数量）= quantity / claimMultiplier。
+     */
+    private Integer claimMultiplier;
 
     /**
      * 已认领数量（压花，mode_id=1）。
