@@ -57,6 +57,7 @@
         :employee-list="data.employeeList"
         :factory-list="data.factoryList"
         :category-list="data.categoryList"
+        :mode-list="data.modeList"
         @update:visible="val => (data.editJobDialogVisible = val)"
         @employee-change="handleEmployeeChange"
         @cancel="handleCancelJobDialog"
@@ -122,6 +123,7 @@ import { confirmDelete } from '../Admin/adminShared.js'
 import { recentDateRange } from '../../base/dateRange.js'
 import {
   queryEmployees,
+  queryModeList,
   updateJobInfo,
   deleteJobInfoById,
   queryJobListByEmployeeIdAndDate,
@@ -140,6 +142,7 @@ onMounted(() => {
   updateMobileState()
   window.addEventListener('resize', updateMobileState)
   queryEmployeeListHandle()
+  queryModeListHandle()
   queryFactoryListHandle()
   queryCategoryListHandle()
   queryJobListByEmployeeIdAndDateHandle()
@@ -170,6 +173,7 @@ const data = reactive({
   isLoading: false,
   factoryList: [],
   categoryList: [],
+  modeList: [],
   selectCategoryList: [],
   selectEmployeeList: [],
   total: 0,
@@ -274,6 +278,11 @@ const queryFactoryListHandle = async () => {
   data.factoryList = res.data || []
 }
 
+const queryModeListHandle = async () => {
+  const { data: res } = await queryModeList()
+  data.modeList = res.status === 200 && Array.isArray(res.data) ? res.data : []
+}
+
 const queryCategoryListHandle = async () => {
   const { data: res } = await queryCategoryList()
   data.categoryList = res.data || []
@@ -316,7 +325,14 @@ const goClaimWorkOrderPage = () => {
 }
 
 const updateJobInfoHandle = async () => {
-  const { data: res } = await updateJobInfo(jobInfoRef)
+  // 编辑只提交真正允许改的两个字段，其余字段由后端按原记录回填
+  const payload = {
+    id: jobInfoRef.id,
+    version: jobInfoRef.version,
+    quantity: Number(jobInfoRef.quantity),
+    modeId: Number(jobInfoRef.modeId)
+  }
+  const { data: res } = await updateJobInfo(payload)
   if (res.status === 200) {
     ElMessage.success(res.message)
     resetJobInfoFormData()
@@ -444,7 +460,7 @@ const onHomeFilterReset = () => {
 }
 
 const jobInfoInit = {
-  id: '', employeeId: '', factoryId: '', categoryId: '', modeId: '', number: '', styleNumber: '', quantity: '', salary: '', createdDate: ''
+  id: '', employeeId: '', factoryId: '', categoryId: '', modeId: '', number: '', styleNumber: '', quantity: '', salary: '', createdDate: '', version: null
 }
 
 const jobInfoRef = reactive({ ...jobInfoInit })
