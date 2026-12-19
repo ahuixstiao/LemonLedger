@@ -210,9 +210,9 @@
           <el-input v-model="claimFormModel.quantity" placeholder="请输入数量" />
         </el-form-item>
 
-        <!-- 员工没有默认工作方式时必须让他选：同一个人压花、刮胶都会做 -->
-        <el-form-item v-if="data.claimModeRequired" label="工作方式" prop="modeId">
-          <el-select v-model="claimFormModel.modeId" placeholder="请选择本次按哪种方式算工资">
+        <!-- 默认带出员工档案上的工作方式；同一个人压花、刮胶都会做，本次认领可以改选 -->
+        <el-form-item label="工作方式" prop="modeId">
+          <el-select v-model="claimFormModel.modeId" placeholder="请选择工作方式">
             <el-option v-for="item in data.modeList" :key="item.id" :label="item.mode" :value="item.id" />
           </el-select>
         </el-form-item>
@@ -315,7 +315,6 @@ const data = reactive({
   employeeList: [],
   modeList: [],
   claimProgress: null,
-  claimModeRequired: false,
   factoryId: '',
   number: '',
   startDate: defaultDateRange.startDate,
@@ -539,33 +538,33 @@ const loadModeList = async () => {
 
 /**
  * 认领弹窗里的「还可认领多少」。
- * 员工有默认工作方式就用员工的，没有就用弹窗里选的那个。
+ * 始终按弹窗当前选中的工作方式查询；只采用最后一次请求的结果，避免切换员工/方式时旧响应覆盖新选择。
  */
+let claimProgressRequestSeq = 0
 const loadClaimProgress = async () => {
+  const requestSeq = ++claimProgressRequestSeq
   const { workOrderId, employeeId, modeId } = claimFormModel
-  if (!workOrderId || (!employeeId && !modeId)) {
+  if (!workOrderId || !employeeId) {
     data.claimProgress = null
     return
   }
   try {
     const { data: res } = await queryWorkOrderProgress(workOrderId, employeeId, modeId || undefined)
+    if (requestSeq !== claimProgressRequestSeq) return
     data.claimProgress = res?.status === 200 ? res.data : null
   } catch (error) {
+    if (requestSeq !== claimProgressRequestSeq) return
     // 只是提示性信息，拿不到就不显示，不要拦住认领
     data.claimProgress = null
   }
 }
 
 /**
- * 按选中的员工决定要不要让用户选工作方式。
+ * 切换员工时把工作方式重置为该员工档案里设置的默认值，之后仍可由用户改选本次实际方式。
  */
-const syncClaimModeState = () => {
+const syncClaimModeWithEmployee = () => {
   const employee = data.employeeList.find(item => String(item.id) === String(claimFormModel.employeeId))
-  data.claimModeRequired = Boolean(employee) && !employee.modeId
-  if (!data.claimModeRequired) {
-    // 员工有默认方式时，后端会自己用员工的 modeId，这里清掉避免提交多余参数
-    claimFormModel.modeId = ''
-  }
+  claimFormModel.modeId = employee?.modeId ?? ''
 }
 
 const fetchWorkOrderList = async () => {
@@ -834,7 +833,7 @@ const openClaimDialog = workOrder => {
     quantity: workOrder.quantity
   })
   data.claimProgress = null
-  syncClaimModeState()
+  syncClaimModeWithEmployee()
   data.claimDialogVisible = true
   claimSubmitKey.value = newSubmitKey()
   loadClaimProgress()
@@ -847,8 +846,8 @@ const closeClaimDialog = () => {
   const selectedEmployeeId = claimFormModel.employeeId
   resetReactiveForm(claimFormModel, claimFormInit, claimFormRef)
   claimFormModel.employeeId = selectedEmployeeId
+  claimProgressRequestSeq += 1
   data.claimProgress = null
-  data.claimModeRequired = false
   data.claimDialogVisible = false
 }
 
@@ -861,7 +860,7 @@ const submitClaimWorkOrder = async formEl => {
         claimFormModel.workOrderId,
         claimFormModel.employeeId,
         Number(claimFormModel.quantity),
-        claimFormModel.modeId || undefined,
+        claimFormModel.modeId,
         claimSubmitKey.value
       )
 
@@ -910,19 +909,7 @@ const workOrderFormRules = reactive({
 
 const claimFormRules = reactive({
   employeeId: [{ required: true, message: '请选择员工', trigger: 'change' }],
-  modeId: [
-    {
-      validator: (rule, value, callback) => {
-        // 只有员工没填默认工作方式时才必填
-        if (data.claimModeRequired && !value) {
-          callback(new Error('请选择本次的工作方式'))
-          return
-        }
-        callback()
-      },
-      trigger: 'change'
-    }
-  ],
+  modeId: [{ required: true, message: '请选择工作方式', trigger: 'change' }],
   quantity: [
     { required: true, message: '请输入数量', trigger: 'blur' },
     onlyNumberRule
@@ -931,13 +918,13 @@ const claimFormRules = reactive({
 
 /**
  * 监听员工选择并缓存，用于同页面多次打开弹窗时自动回填；
- * 同时刷新「要不要选工作方式」和「还可认领多少」。
+ * 同时带出该员工的默认工作方式，并按该方式刷新「还可认领多少」。
  */
 watch(
   () => claimFormModel.employeeId,
   value => {
     setCachedClaimEmployeeId(value)
-    syncClaimModeState()
+    syncClaimModeWithEmployee()
     loadClaimProgress()
   }
 )

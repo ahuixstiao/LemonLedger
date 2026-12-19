@@ -29,8 +29,8 @@ public class Employee extends ParentEntity {
     /**
      * 员工默认的工作方式 1压花 2刮胶。
      *
-     * <p>可以为空：一个人可能压花、刮胶都会做，档案上不再强制绑定唯一方式。
-     * 认领工单时如果这里为空，就由前端选择本次按哪种方式计工资（WorkOrderClaimDTO.modeId）。</p>
+     * <p>它是员工平时的工作方式，也是认领弹窗的默认选项；一个人可能压花、刮胶都会做，
+     * 所以认领时仍可改选本次实际执行的方式（WorkOrderClaimDTO.modeId），不会回写这里。</p>
      */
     private Integer modeId;
 }

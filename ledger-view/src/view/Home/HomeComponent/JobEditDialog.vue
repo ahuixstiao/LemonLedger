@@ -6,7 +6,7 @@
     class="app-dialog"
     @update:model-value="val => $emit('update:visible', val)"
   >
-    <div v-if="isEdit" class="edit-hint">已认领的记录只能修改「数量」和「工作方式」，其余字段按原记录锁定，不能改动。</div>
+    <div v-if="isEdit" class="edit-hint">已认领的记录只能修改「数量」，工作方式和其他字段按原记录锁定，不能改动。</div>
     <el-form ref="jobInfoFormRef" :model="jobInfo" :rules="jobRules" label-position="top">
       <el-form-item label="员工姓名" prop="employeeId">
         <el-select
@@ -34,11 +34,6 @@
       </el-form-item>
       <el-form-item label="款式编号" prop="styleNumber">
         <el-input v-model="jobInfo.styleNumber" autocomplete="off" placeholder="请输入款式编号" type="text" :disabled="isEdit" />
-      </el-form-item>
-      <el-form-item v-if="isEdit" label="工作方式" prop="modeId">
-        <el-select v-model="jobInfo.modeId" placeholder="请选择工作方式">
-          <el-option v-for="item in modeList" :key="item.id" :label="item.mode" :value="item.id" />
-        </el-select>
       </el-form-item>
       <el-form-item label="数量" prop="quantity">
         <el-input v-model="jobInfo.quantity" autocomplete="off" placeholder="请输入数量" type="text" />
@@ -78,8 +73,7 @@ const props = defineProps({
   jobInfo: { type: Object, required: true },
   employeeList: { type: Array, default: () => [] },
   factoryList: { type: Array, default: () => [] },
-  categoryList: { type: Array, default: () => [] },
-  modeList: { type: Array, default: () => [] }
+  categoryList: { type: Array, default: () => [] }
 })
 
 const emit = defineEmits(['update:visible', 'submit', 'cancel', 'employee-change'])
@@ -96,7 +90,6 @@ const jobRules = reactive({
   categoryId: [{ required: true, message: '请选择工作类型', trigger: 'blur' }],
   number: [{ required: true, message: '请输入床号', trigger: 'blur' }],
   styleNumber: [{ required: true, message: '请输入款式编号', trigger: 'blur' }],
-  modeId: [{ required: true, message: '请选择工作方式', trigger: 'change' }],
   quantity: [{ required: true, message: '请输入数量', trigger: 'blur' }, positiveIntegerRule],
   createdDate: [{ required: true, message: '请选择工作日期', trigger: 'blur' }]
 })

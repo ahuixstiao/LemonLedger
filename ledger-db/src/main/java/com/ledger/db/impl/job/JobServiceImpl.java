@@ -365,7 +365,7 @@ public class JobServiceImpl extends LedgerServiceImpl<JobMapper, Job> implements
         return total - claimedQuantity;
     }
 
-    /** 修改工作记录：同步工单上的已认领计数，并按新数量重算工资。 */
+    /** 修改工作记录：只能改数量，同步工单上的已认领计数，并按原工作方式重算工资。 */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Result<Object> updateJobInfo(Job job) {
@@ -389,11 +389,16 @@ public class JobServiceImpl extends LedgerServiceImpl<JobMapper, Job> implements
             throw new BizException("工作记录不存在");
         }
 
-        // 编辑只允许改「数量」和「工作方式」；员工、工厂、床号、款式、日期、工作类型、
+        // 工作方式在认领时确定，写入后就是这笔工资的计薪口径，编辑时不允许变更。
+        // 新前端不再提交 modeId；旧页面若还传相同的值可以继续保存，传不同的值明确拒绝。
+        if (ObjectUtil.isNotNull(job.getModeId()) && !ObjectUtil.equal(job.getModeId(), original.getModeId())) {
+            throw new BizException("工作方式在认领时已确定，修改工作记录不能变更工作方式");
+        }
+        // 编辑只允许改「数量」；工作方式及员工、工厂、床号、款式、日期、工作类型、
         // 工单归属、床ID 一律以库里原记录为准。否则改日期等于把工资挪到别的月份，
         // 改员工等于把工资挂到别人头上，改工单归属等于绕开认领校验。
         job.setQuantity(ObjectUtil.defaultIfNull(job.getQuantity(), original.getQuantity()));
-        job.setModeId(ObjectUtil.defaultIfNull(job.getModeId(), original.getModeId()));
+        job.setModeId(original.getModeId());
         if (job.getQuantity() == null || job.getQuantity() <= 0) {
             throw new BizException("数量必须大于 0");
         }
@@ -414,7 +419,7 @@ public class JobServiceImpl extends LedgerServiceImpl<JobMapper, Job> implements
         }
         job.setVersion(original.getVersion());
 
-        // 认领记录的数量/方式变了，工单上的已认领计数要跟着调整，
+        // 认领记录的数量变了，工单上原工作方式的已认领计数要跟着调整，
         // 校验和扣减都在一条 UPDATE 里做（见 increaseClaimedQuantity）
         syncClaimedCounter(original, job);
 
@@ -431,8 +436,8 @@ public class JobServiceImpl extends LedgerServiceImpl<JobMapper, Job> implements
     /**
      * 认领记录被编辑时，同步工单上的已认领计数。
      *
-     * <p>数量往上改要先原子加（剩余不够就整条失败）；往下改把计数减回去；
-     * 换了工作方式则旧方式减掉、新方式加回，加不进去就抛异常，整个事务一起回滚。</p>
+     * <p>工作方式不可变，只按原工作方式调整数量差额：数量往上改要先原子加
+     * （剩余不够就整条失败）；往下改把计数减回去。</p>
      *
      * @param original 编辑前的记录
      * @param updated  编辑后的记录
@@ -445,24 +450,14 @@ public class JobServiceImpl extends LedgerServiceImpl<JobMapper, Job> implements
 
         int oldQuantity = original.getQuantity() == null ? 0 : original.getQuantity();
         int newQuantity = updated.getQuantity() == null ? 0 : updated.getQuantity();
-        Integer oldMode = original.getModeId();
-        Integer newMode = updated.getModeId();
-
-        if (ObjectUtil.equal(oldMode, newMode)) {
-            int delta = newQuantity - oldQuantity;
-            if (delta > 0) {
-                if (increaseClaimedQuantity(workOrderId, newMode, delta) == 0) {
-                    throw new BizException(buildQuantityLimitMessage(workOrderId, newMode, oldQuantity));
-                }
-            } else if (delta < 0) {
-                decreaseClaimedQuantity(workOrderId, newMode, -delta);
+        Integer modeId = original.getModeId();
+        int delta = newQuantity - oldQuantity;
+        if (delta > 0) {
+            if (increaseClaimedQuantity(workOrderId, modeId, delta) == 0) {
+                throw new BizException(buildQuantityLimitMessage(workOrderId, modeId, oldQuantity));
             }
-            return;
-        }
-
-        decreaseClaimedQuantity(workOrderId, oldMode, oldQuantity);
-        if (increaseClaimedQuantity(workOrderId, newMode, newQuantity) == 0) {
-            throw new BizException(buildQuantityLimitMessage(workOrderId, newMode, 0));
+        } else if (delta < 0) {
+            decreaseClaimedQuantity(workOrderId, modeId, -delta);
         }
     }
 
@@ -471,7 +466,7 @@ public class JobServiceImpl extends LedgerServiceImpl<JobMapper, Job> implements
      *
      * @param workOrderId 工单ID
      * @param modeId      工作方式
-     * @param base        已经算在这条记录里的数量（换方式时为 0）
+     * @param base        已经算在这条记录里的数量
      * @return 报错文案
      */
     private String buildQuantityLimitMessage(Integer workOrderId, Integer modeId, int base) {
