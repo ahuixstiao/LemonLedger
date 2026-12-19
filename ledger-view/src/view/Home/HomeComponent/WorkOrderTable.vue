@@ -20,10 +20,7 @@
             <span class="date-cell">{{ formatDate(row.createdDate) }}</span>
           </div>
           <div class="m-item__actions">
-            <template v-if="row.flag === 0">
-              <el-button link type="primary" size="small" @click="$emit('edit', row)">编辑</el-button>
-              <el-button link type="danger" size="small" @click="$emit('delete', row)">删除</el-button>
-            </template>
+            <RecordActions v-if="row.flag === 0" @edit="$emit('edit', row)" @delete="$emit('delete', row)" />
             <span v-else class="readonly-text">不可操作</span>
           </div>
           <el-button
@@ -108,12 +105,9 @@
           <span class="date-cell">{{ formatDate(scope.row.createdDate) }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="操作" align="center" width="124" fixed="right">
+      <el-table-column label="操作" align="center" width="168" fixed="right">
         <template #default="scope">
-          <template v-if="scope.row.flag === 0">
-            <el-button link type="primary" size="small" @click="$emit('edit', scope.row)">编辑</el-button>
-            <el-button link type="danger" size="small" @click="$emit('delete', scope.row)">删除</el-button>
-          </template>
+          <RecordActions v-if="scope.row.flag === 0" @edit="$emit('edit', scope.row)" @delete="$emit('delete', scope.row)" />
           <span v-else class="readonly-text">不可操作</span>
         </template>
       </el-table-column>
@@ -149,6 +143,7 @@
 import { computed } from 'vue'
 import { formatDate, formatMoney, formatNumber } from '../../Admin/adminShared.js'
 import CategoryTag from './CategoryTag.vue'
+import RecordActions from './RecordActions.vue'
 
 const props = defineProps({
   tableData: { type: Array, default: () => [] },

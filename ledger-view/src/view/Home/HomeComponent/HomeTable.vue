@@ -20,8 +20,7 @@
             <span class="num">{{ formatNumber(row.quantity) }} 件</span>
             <span class="date-cell">{{ formatDate(row.createdDate) }}</span>
             <span class="m-item__actions">
-              <el-button link type="primary" size="small" @click="$emit('edit', row)">编辑</el-button>
-              <el-button link type="danger" size="small" @click="$emit('delete', row)">删除</el-button>
+              <RecordActions @edit="$emit('edit', row)" @delete="$emit('delete', row)" />
             </span>
           </div>
         </article>
@@ -80,10 +79,9 @@
           <span class="date-cell">{{ formatDate(scope.row.createdDate) }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="操作" align="center" width="120" fixed="right">
+      <el-table-column label="操作" align="center" width="168" fixed="right">
         <template #default="scope">
-          <el-button link type="primary" size="small" @click="$emit('edit', scope.row)">编辑</el-button>
-          <el-button link type="danger" size="small" @click="$emit('delete', scope.row)">删除</el-button>
+          <RecordActions @edit="$emit('edit', scope.row)" @delete="$emit('delete', scope.row)" />
         </template>
       </el-table-column>
       </el-table>
@@ -118,6 +116,7 @@
 import { computed } from 'vue'
 import { formatDate, formatMoney, formatNumber } from '../../Admin/adminShared.js'
 import CategoryTag from './CategoryTag.vue'
+import RecordActions from './RecordActions.vue'
 
 const props = defineProps({
   tableData: { type: Array, default: () => [] },
