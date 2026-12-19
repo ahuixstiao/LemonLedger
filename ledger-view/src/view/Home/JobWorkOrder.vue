@@ -101,7 +101,7 @@
                 <strong>{{ selectedPieceRate ? selectedPieceRate.styleNumber : '选择后自动带出' }}</strong>
               </div>
               <div>
-                <span>账单类型</span>
+                <span>工作类型</span>
                 <strong>{{ selectedPieceRate ? selectedPieceRate.category : '—' }}</strong>
               </div>
             </div>
@@ -124,7 +124,7 @@
                 </strong>
               </div>
               <div>
-                <span>工厂账单数量</span>
+                <span>账单数量</span>
                 <strong>
                   {{ billQuantityText }}
                   <em v-if="baseQuantity !== null && selectedPieceRate && doubleQuantity" class="count-badge">不翻倍</em>
@@ -163,7 +163,7 @@
         <el-form-item label="基础数量" prop="quantity">
           <div class="qty-row">
             <el-input v-model="workOrderFormModel.quantity" placeholder="输入基础数量" />
-            <el-checkbox v-model="doubleQuantity" class="qty-double" title="仅工单可认领数量 ×2，工厂账单数量不翻倍">
+            <el-checkbox v-model="doubleQuantity" class="qty-double" title="仅工单可认领数量 ×2，账单数量不翻倍">
               工单数量 ×2
             </el-checkbox>
           </div>
@@ -483,12 +483,12 @@ const billAmountText = computed(() => {
 })
 
 const previewTip = computed(() => {
-  if (!selectedPieceRate.value) return '款式编号、账单类型、计件单价和金额会自动带出，不能手动填写。'
-  if (baseQuantity.value === null) return '输入基础数量后，会同时显示工单可认领数量和工厂账单数量。'
+  if (!selectedPieceRate.value) return '款式编号、工作类型、计件单价和金额会自动带出，不能手动填写。'
+  if (baseQuantity.value === null) return '输入基础数量后，会同时显示工单可认领数量和账单数量。'
   if (doubleQuantity.value) {
     return `已勾选「工单数量 ×2」：只增加工单可认领数量，工厂账单仍按基础数量 ${formatNumber(baseQuantity.value)} 计算，保存后自动记入该厂账单。`
   }
-  return '工单可认领数量和工厂账单数量都按基础数量计算，保存后自动记入该厂账单。'
+  return '工单可认领数量和账单数量都按基础数量计算，保存后自动记入该厂账单。'
 })
 
 // 每次选厂有一个递增序号，晚回来的旧请求不能覆盖当前工厂的选项。
