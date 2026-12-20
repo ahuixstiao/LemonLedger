@@ -324,10 +324,11 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
         // 缺价时抛异常，让工单、认领记录和账单在同一事务里一起回滚。
         syncClaimedJobs(original, workOrder, targetBatch);
 
+        FactoryBill backfilledBill = null;
         if (nowMapped) {
             if (!wasMapped) {
-                // 历史工单第一次选择计价项时补生成对应账单
-                factoryBillService.createAutoBillForWorkOrder(workOrder);
+                // 历史工单第一次选择计价项时，为这一张工单补生成对应账单
+                backfilledBill = factoryBillService.createAutoBillForWorkOrder(workOrder);
             } else if (autoBillFieldsChanged(original, workOrder)) {
                 // 只有影响账单的字段变化才重算；仅改备注、工作类型等不触碰账单（尤其已结清账单）
                 factoryBillService.syncAutoBillForWorkOrder(workOrder);
@@ -337,6 +338,10 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
         // 工单及其来源账单都挪走后，旧床若已空再清理，避免暂时还有引用时误留空床
         if (oldBatchId != null && !oldBatchId.equals(batchId)) {
             batchService.deleteIfEmpty(oldBatchId);
+        }
+        if (backfilledBill != null) {
+            return Result.ok("工单已更新，已为这张历史工单补生成工厂账单（¥"
+                    + backfilledBill.getBill().toPlainString() + "）", backfilledBill.getId());
         }
         return Result.ok();
     }

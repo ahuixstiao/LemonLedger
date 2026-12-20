@@ -65,92 +65,99 @@
           </el-select>
         </el-form-item>
 
-        <template v-if="!isLegacyWorkOrder">
-          <el-form-item label="款式编号与构建账单" prop="pieceRateId">
-            <el-select
-              filterable
-              v-model="workOrderFormModel.pieceRateId"
-              :loading="data.pieceRateLoading"
-              :disabled="!workOrderFormModel.factoryId || data.pieceRateLoading || !data.pieceRateOptions.length"
-              placeholder="请选择款式编号"
-              @change="onPieceRateChange"
-            >
-              <el-option
-                v-for="item in data.pieceRateOptions"
-                :key="item.id"
-                :label="`${item.styleNumber} · ${item.category} · ${formatMoney(item.price)}`"
-                :value="item.id"
-              />
-            </el-select>
-            <div v-if="data.pieceRateLoadError" class="rate-hint is-error">
-              <span>{{ data.pieceRateLoadError }}</span>
-              <el-button link type="primary" @click="retryPieceRateOptions">重试</el-button>
-            </div>
-            <div v-else-if="data.pieceRateLoadedFactoryId === workOrderFormModel.factoryId && data.pieceRateLoadedFactoryId !== '' && !data.pieceRateLoading && !data.pieceRateOptions.length" class="rate-hint is-warning">
-              该成衣厂还没有可选的款式编号与构建账单，请先到后台「成衣厂计件单价」配置。
-            </div>
-            <div v-else-if="data.pieceRateMissing" class="rate-hint is-error">
-              原工单选择的款式编号与构建账单已不可用，请重新选择。
-            </div>
-          </el-form-item>
-
-          <div class="rate-preview" :class="{ 'is-pending': !selectedPieceRate }">
-            <div class="rate-preview__meta">
-              <div>
-                <span>款式编号</span>
-                <strong>{{ selectedPieceRate ? selectedPieceRate.styleNumber : '选择后自动带出' }}</strong>
-              </div>
-              <div>
-                <span>工作类型</span>
-                <strong>{{ selectedPieceRate ? selectedPieceRate.category : '—' }}</strong>
-              </div>
-            </div>
-            <div class="rate-preview__metrics">
-              <div>
-                <span>计件单价</span>
-                <strong>{{ selectedPieceRate ? `${formatMoney(selectedPieceRate.price)} / 件` : '—' }}</strong>
-              </div>
-              <div>
-                <span>账单金额</span>
-                <strong>{{ billAmountText }}</strong>
-              </div>
-            </div>
-            <div class="rate-preview__counts">
-              <div>
-                <span>工单可认领</span>
-                <strong>
-                  {{ claimQuantityText }}
-                  <em v-if="baseQuantity !== null && selectedPieceRate && doubleQuantity" class="count-badge is-boost">仅工单 ×2</em>
-                </strong>
-              </div>
-              <div>
-                <span>账单数量</span>
-                <strong>
-                  {{ billQuantityText }}
-                  <em v-if="baseQuantity !== null && selectedPieceRate && doubleQuantity" class="count-badge">不翻倍</em>
-                </strong>
-              </div>
-            </div>
-            <p class="rate-preview__tip">
-              {{ previewTip }}
-            </p>
+        <el-form-item label="款式编号与构建账单" prop="pieceRateId" :required="!isLegacyWorkOrder">
+          <el-select
+            filterable
+            v-model="workOrderFormModel.pieceRateId"
+            :clearable="isLegacyWorkOrder"
+            :loading="data.pieceRateLoading"
+            :disabled="!workOrderFormModel.factoryId || data.pieceRateLoading || !data.pieceRateOptions.length"
+            :placeholder="isLegacyWorkOrder ? '可选：选择款式编号后保存即可补账' : '请选择款式编号'"
+            @change="onPieceRateChange"
+          >
+            <el-option
+              v-for="item in data.pieceRateOptions"
+              :key="item.id"
+              :label="`${item.styleNumber} · ${item.category} · ${formatMoney(item.price)}`"
+              :value="item.id"
+            />
+          </el-select>
+          <div v-if="data.pieceRateLoadError" class="rate-hint is-error">
+            <span>{{ data.pieceRateLoadError }}</span>
+            <el-button link type="primary" @click="retryPieceRateOptions">重试</el-button>
           </div>
-        </template>
+          <div v-else-if="data.pieceRateLoadedFactoryId === workOrderFormModel.factoryId && data.pieceRateLoadedFactoryId !== '' && !data.pieceRateLoading && !data.pieceRateOptions.length" class="rate-hint is-warning">
+            该成衣厂还没有可选的款式编号与构建账单，请先到后台「成衣厂计件单价」配置。
+          </div>
+          <div v-else-if="data.pieceRateMissing" class="rate-hint is-error">
+            原工单选择的款式编号与构建账单已不可用，请重新选择。
+          </div>
+        </el-form-item>
 
         <el-alert
-          v-else
+          v-if="isLegacyWorkOrder && !selectedPieceRate"
           class="legacy-workorder-tip"
           type="info"
           :closable="false"
           show-icon
-          title="这是尚未选择款式编号与构建账单的历史工单，仍可修改原有信息；本次修改不会自动补记账单。"
+          title="这是尚未补账的历史工单。不选款式编号与构建账单时，仍可修改原有信息，本次保存不会补账；选择后可为这一张工单补生成工厂账单。"
         />
+        <el-alert
+          v-else-if="isLegacyWorkOrder && selectedPieceRate"
+          class="legacy-workorder-tip"
+          type="warning"
+          :closable="false"
+          show-icon
+          title="本次保存将为这张历史工单补生成一张工厂账单。补账金额按所选计件项的当前单价 × 基础数量计算，请确认后再保存。"
+        />
+
+        <div v-if="!isLegacyWorkOrder || selectedPieceRate" class="rate-preview" :class="{ 'is-pending': !selectedPieceRate }">
+          <div class="rate-preview__meta">
+            <div>
+              <span>款式编号</span>
+              <strong>{{ selectedPieceRate ? selectedPieceRate.styleNumber : '选择后自动带出' }}</strong>
+            </div>
+            <div>
+              <span>工作类型</span>
+              <strong>{{ selectedPieceRate ? selectedPieceRate.category : '—' }}</strong>
+            </div>
+          </div>
+          <div class="rate-preview__metrics">
+            <div>
+              <span>计件单价</span>
+              <strong>{{ selectedPieceRate ? `${formatMoney(selectedPieceRate.price)} / 件` : '—' }}</strong>
+            </div>
+            <div>
+              <span>账单金额</span>
+              <strong>{{ billAmountText }}</strong>
+            </div>
+          </div>
+          <div class="rate-preview__counts">
+            <div>
+              <span>工单可认领</span>
+              <strong>
+                {{ claimQuantityText }}
+                <em v-if="baseQuantity !== null && selectedPieceRate && doubleQuantity" class="count-badge is-boost">仅工单 ×2</em>
+              </strong>
+            </div>
+            <div>
+              <span>账单数量</span>
+              <strong>
+                {{ billQuantityText }}
+                <em v-if="baseQuantity !== null && selectedPieceRate && doubleQuantity" class="count-badge">不翻倍</em>
+              </strong>
+            </div>
+          </div>
+          <p class="rate-preview__tip">
+            {{ previewTip }}
+          </p>
+        </div>
 
         <el-form-item label="床号" prop="number">
           <el-input v-model="workOrderFormModel.number" placeholder="输入床号" />
         </el-form-item>
 
-        <el-form-item v-if="isLegacyWorkOrder" label="款式编号" prop="styleNumber">
+        <el-form-item v-if="isLegacyWorkOrder && !selectedPieceRate" label="款式编号" prop="styleNumber">
           <el-input v-model="workOrderFormModel.styleNumber" placeholder="输入款式编号" />
         </el-form-item>
 
@@ -445,7 +452,8 @@ const loadCategoryList = async () => {
   data.categoryList = res?.data || []
 }
 
-// 仅编辑历史工单时手填款式；工作类型由用户选择，计件项只负责款式和工厂账单口径。
+// 打开时未关联计件项的历史工单：不选则可继续手工维护，选择有效计件项并保存则逐张补账。
+// 工作类型仍由用户选择，计件项只负责款式和工厂账单口径。
 const isLegacyWorkOrder = computed(
   () => data.workOrderDialogMode === 1 && data.editingLegacyWorkOrder
 )
@@ -483,6 +491,10 @@ const billAmountText = computed(() => {
 })
 
 const previewTip = computed(() => {
+  if (isLegacyWorkOrder.value && selectedPieceRate.value) {
+    if (baseQuantity.value === null) return '将按所选计件项的当前单价和基础数量补生成工厂账单，请填写基础数量。'
+    return `本次保存将为这张历史工单补生成一张工厂账单：按当前单价 × 基础数量 ${formatNumber(baseQuantity.value)} 件计算${doubleQuantity.value ? '；工单可认领数量仍为双倍，账单数量不翻倍' : ''}。`
+  }
   if (!selectedPieceRate.value) return '款式编号、工作类型、计件单价和金额会自动带出，不能手动填写。'
   if (baseQuantity.value === null) return '输入基础数量后，会同时显示工单可认领数量和账单数量。'
   if (doubleQuantity.value) {
@@ -552,12 +564,13 @@ const onWorkOrderFactoryChange = factoryId => {
   workOrderFormModel.pieceRateId = ''
   workOrderFormModel.styleNumber = ''
   clearPieceRateOptions()
-  if (factoryId && !isLegacyWorkOrder.value) loadPieceRateOptions(factoryId)
+  if (factoryId) loadPieceRateOptions(factoryId)
 }
 
 const onPieceRateChange = pieceRateId => {
   const rate = data.pieceRateOptions.find(item => String(item.id) === String(pieceRateId))
-  workOrderFormModel.styleNumber = rate?.styleNumber || ''
+  // 历史工单保留原手填款式；只有真正带计件项保存时，后端才按所选计件项回填款式。
+  if (!isLegacyWorkOrder.value) workOrderFormModel.styleNumber = rate?.styleNumber || ''
   data.pieceRateMissing = false
 }
 
@@ -694,10 +707,10 @@ const modifyWorkOrder = async () => {
     claimMultiplier,
     createdDate: workOrderFormModel.createdDate
   }
-  if (isLegacyWorkOrder.value) {
-    payload.styleNumber = workOrderFormModel.styleNumber
-  } else {
+  if (workOrderFormModel.pieceRateId) {
     payload.pieceRateId = workOrderFormModel.pieceRateId
+  } else if (isLegacyWorkOrder.value) {
+    payload.styleNumber = workOrderFormModel.styleNumber
   }
   const { data: res } = await updateWorkOrder(payload)
   if (res.status === 200) {
@@ -807,6 +820,7 @@ const openEditWorkOrderDialog = workOrder => {
   data.workOrderDialogMode = 1
   data.editWorkOrderDialogVisible = true
   if (hasPieceRate) loadPieceRateOptions(workOrder.factoryId, workOrder.pieceRateId)
+  else if (workOrder.factoryId) loadPieceRateOptions(workOrder.factoryId)
 }
 
 /**
@@ -945,18 +959,20 @@ const onlyNumberRule = {
   trigger: 'blur'
 }
 
-const workOrderFormRules = reactive({
+const workOrderFormRules = computed(() => ({
   factoryId: [{ required: true, message: '请选择工厂', trigger: 'change' }],
-  pieceRateId: [{ required: true, message: '请选择款式编号', trigger: 'change' }],
+  pieceRateId: isLegacyWorkOrder.value ? [] : [{ required: true, message: '请选择款式编号', trigger: 'change' }],
   number: [{ required: true, message: '请输入床号', trigger: 'blur' }],
-  styleNumber: [{ required: true, message: '请输入款式编号', trigger: 'blur' }],
+  styleNumber: isLegacyWorkOrder.value && !selectedPieceRate.value
+    ? [{ required: true, message: '请输入款式编号', trigger: 'blur' }]
+    : [],
   categoryId: [{ required: true, message: '请选择工作类型', trigger: 'change' }],
   quantity: [
     { required: true, message: '请输入基础数量', trigger: 'blur' },
     onlyNumberRule
   ],
   createdDate: [{ required: true, message: '请选择工单日期', trigger: 'change' }]
-})
+}))
 
 const claimFormRules = reactive({
   employeeId: [{ required: true, message: '请选择员工', trigger: 'change' }],
