@@ -2,7 +2,7 @@
   <div class="admin-page">
     <AdminPageHeader
       title="员工产量排行"
-      desc="按员工统计这段时间做了多少件、拿了多少工资、出了几天勤，默认看最近 30 天。"
+      desc="按员工统计各道工序的完成数量、工资和出勤天数，默认看最近 30 天。压花、刮胶分别计数，不折算成成品件数。"
       :count="data.rows.length"
       count-label="人"
     />
@@ -55,12 +55,12 @@
         <span class="stat-value">{{ data.rows.length }} 人</span>
       </div>
       <div class="stat-card">
-        <span class="stat-label">总件数</span>
-        <span class="stat-value">{{ formatNumber(totalQuantity) }} 件</span>
+        <span class="stat-label">总工序件数</span>
+        <span class="stat-value">{{ formatNumber(totalQuantity) }} 道</span>
       </div>
       <div class="stat-card">
-        <span class="stat-label">人均件数</span>
-        <span class="stat-value">{{ formatNumber(averageQuantity) }} 件</span>
+        <span class="stat-label">人均工序件数</span>
+        <span class="stat-value">{{ formatNumber(averageQuantity) }} 道</span>
       </div>
       <div class="stat-card">
         <span class="stat-label">工资合计</span>
@@ -90,7 +90,7 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="件数" min-width="260" align="center">
+        <el-table-column label="工序件数" min-width="260" align="center">
           <template #default="scope">
             <div class="qty-cell">
               <span class="num qty-value">{{ formatNumber(scope.row.quantity) }}</span>
@@ -103,7 +103,7 @@
             <span class="money">{{ formatMoney(scope.row.salary) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="平均单价（元/件）" min-width="150" align="center">
+        <el-table-column label="平均工序单价（元/道）" min-width="168" align="center">
           <template #default="scope">
             <span class="num">{{ priceText(scope.row.avgPrice) }}</span>
           </template>

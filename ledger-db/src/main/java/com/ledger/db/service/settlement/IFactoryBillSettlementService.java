@@ -3,6 +3,7 @@ package com.ledger.db.service.settlement;
 import com.ledger.common.result.Result;
 import com.ledger.db.entity.FactoryBillSettlement;
 import com.ledger.db.entity.FactoryBillSettlementItem;
+import com.ledger.db.entity.FactoryBillSettlementPayment;
 import com.ledger.db.entity.dto.FactoryBillExportSnapshot;
 
 import java.math.BigDecimal;
@@ -60,15 +61,41 @@ public interface IFactoryBillSettlementService {
     Result<Object> querySettlementItems(Integer id);
 
     /**
-     * 登记结清：记已付金额与付款日期，状态按金额自动算。
+     * 查询某张未作废结算单的付款/反结算流水（按追加顺序）。
      *
-     * @param id        结算单ID
-     * @param paidAmount 已付金额
-     * @param paidDate   付款日期，可为空
-     * @param remark     备注，可为空
-     * @return result
+     * @param id 结算单ID
+     * @return 流水列表
      */
-    Result<Object> settle(Integer id, BigDecimal paidAmount, LocalDate paidDate, String remark);
+    Result<Object> queryPayments(Integer id);
+
+    /**
+     * 登记一笔新的付款并追加到流水，只能增加本次付款，不能改写历史累计值。
+     *
+     * @param id              结算单ID
+     * @param amount          本次付款金额，必须大于 0
+     * @param paidDate        付款日期，必填
+     * @param remark          付款备注，可为空
+     * @param expectedVersion 页面读取时的结算单版本号，用于拒绝过期页面的写入
+     * @param operatorId      登记人账号ID
+     * @param operatorName    登记人姓名快照
+     * @return 更新后的结算单
+     */
+    Result<Object> addPayment(Integer id, BigDecimal amount, LocalDate paidDate, String remark,
+                              Integer expectedVersion, String operatorId, String operatorName);
+
+    /**
+     * 对一笔原付款做显式整笔反结算：追加一笔等额负数流水，不修改或删除原记录。
+     *
+     * @param settlementId    结算单ID
+     * @param paymentId       被反结算的原付款流水ID
+     * @param reason          反结算原因，必填
+     * @param expectedVersion 页面读取时的结算单版本号
+     * @param operatorId      登记人账号ID
+     * @param operatorName    登记人姓名快照
+     * @return 更新后的结算单
+     */
+    Result<Object> reversePayment(Integer settlementId, Long paymentId, String reason, Integer expectedVersion,
+                                  String operatorId, String operatorName);
 
     /**
      * 作废结算单（逻辑删除）。

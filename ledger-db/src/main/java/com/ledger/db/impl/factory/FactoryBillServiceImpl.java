@@ -203,6 +203,7 @@ public class FactoryBillServiceImpl extends LedgerServiceImpl<FactoryBillMapper,
         bill.setSettlementStatus(0);
         bill.setPieceRateId(pieceRateId);
         bill.setQuantity(quantity);
+        bill.setUnitPrice(matchedPrice.getPrice());
         bill.setCreatedDate(input.getCreatedDate());
         bill.setBill(MoneyUtil.scale(BigDecimal.valueOf(quantity).multiply(matchedPrice.getPrice())));
 
@@ -310,11 +311,16 @@ public class FactoryBillServiceImpl extends LedgerServiceImpl<FactoryBillMapper,
         Integer pieceRateId = ObjectUtil.defaultIfNull(input.getPieceRateId(), originalBill.getPieceRateId());
         Integer quantity = ObjectUtil.defaultIfNull(input.getQuantity(), originalBill.getQuantity());
         LocalDate selectedDate = ObjectUtil.defaultIfNull(input.getCreatedDate(), originalBill.getCreatedDate());
+        // 同厂、同一计件项的编辑保留成交时的单价快照；只有明确更换计件项或成衣厂才取新项目的当前价。
+        // 这样调价后修改历史账单的数量不会把它按现价重算，已失效/为空的历史关联也仍可正常改数量。
+        boolean keepOriginalPricing = Objects.equals(factoryId, oldFactoryId)
+                && Objects.equals(pieceRateId, originalBill.getPieceRateId());
 
         if (StrUtil.isBlank(number)) {
             throw new BizException("床号不能为空");
         }
-        if (ObjectUtil.isNull(pieceRateId)) {
+        // 原关联为空时允许继续按成交快照修改；换厂或原本有关联却被清空，则必须明确选择有效计件项。
+        if (ObjectUtil.isNull(pieceRateId) && !keepOriginalPricing) {
             throw new BizException("计件单价ID不能为空");
         }
         if (quantity == null) {
@@ -326,16 +332,28 @@ public class FactoryBillServiceImpl extends LedgerServiceImpl<FactoryBillMapper,
         // 判重与写入在同一把工厂行锁下串行执行（改厂时旧厂、新厂按 id 升序一起锁）
         lockFactoriesForDuplicateCheck(oldFactoryId, factoryId);
 
-        // 仅按 pieceRateId 重新计算，禁止按款式编号/工作类型回退匹配
-        FactoryPieceRate matchedPrice = factoryPieceRateService.lambdaQuery()
-                .eq(FactoryPieceRate::getId, pieceRateId)
-                .eq(FactoryPieceRate::getFactoryId, factoryId)
-                .oneOpt()
-                .orElseThrow(() -> new BizException("找不到对应的成衣厂计件单价信息，请检查计件单价ID与工厂ID是否正确"));
-        if (matchedPrice.getPrice() == null) {
-            throw new BizException("该计件单价没有填写单价，无法计算账单金额");
+        BigDecimal effectiveUnitPrice;
+        String styleNumber;
+        if (keepOriginalPricing) {
+            effectiveUnitPrice = originalBill.getUnitPrice();
+            if (effectiveUnitPrice == null) {
+                throw new BizException("这张历史账单缺少成交单价快照，请选择有效的计件单价后保存");
+            }
+            // 不跟随现价，也不因计件项后来被停用/删除而改变原床的款式。
+            styleNumber = StrUtil.trim(originalBatch.getStyleNumber());
+        } else {
+            // 仅按 pieceRateId 匹配新价，禁止按款式编号/工作类型回退猜测
+            FactoryPieceRate matchedPrice = factoryPieceRateService.lambdaQuery()
+                    .eq(FactoryPieceRate::getId, pieceRateId)
+                    .eq(FactoryPieceRate::getFactoryId, factoryId)
+                    .oneOpt()
+                    .orElseThrow(() -> new BizException("找不到对应的成衣厂计件单价信息，请检查计件单价ID与工厂ID是否正确"));
+            if (matchedPrice.getPrice() == null) {
+                throw new BizException("该计件单价没有填写单价，无法计算账单金额");
+            }
+            effectiveUnitPrice = matchedPrice.getPrice();
+            styleNumber = resolveStyleNumber(matchedPrice);
         }
-        String styleNumber = resolveStyleNumber(matchedPrice);
 
         // 修改时同样做重复校验（排除当前账单自身），确认过则跳过
         if (!confirmDuplicate) {
@@ -369,9 +387,14 @@ public class FactoryBillServiceImpl extends LedgerServiceImpl<FactoryBillMapper,
         bill.setSettlementStatus(originalBill.getSettlementStatus());
         bill.setPieceRateId(pieceRateId);
         bill.setQuantity(quantity);
+        bill.setUnitPrice(effectiveUnitPrice);
         bill.setCreatedDate(selectedDate);
-        // 数量乘以计件单价得出总账单，金额统一保留两位小数（四舍五入）
-        bill.setBill(MoneyUtil.scale(BigDecimal.valueOf(quantity).multiply(matchedPrice.getPrice())));
+        // 只改床号/日期等非金额字段且数量、计价口径未变时，原账单金额原样保留；
+        // 数量变化时才按历史成交单价快照重算，金额统一保留两位小数（四舍五入）。
+        boolean amountUnchanged = keepOriginalPricing && Objects.equals(quantity, originalBill.getQuantity())
+                && originalBill.getBill() != null;
+        bill.setBill(amountUnchanged ? originalBill.getBill()
+                : MoneyUtil.scale(BigDecimal.valueOf(quantity).multiply(effectiveUnitPrice)));
         bill.setBatchId(batchId);
 
         if (!updateById(bill)) {
@@ -442,6 +465,7 @@ public class FactoryBillServiceImpl extends LedgerServiceImpl<FactoryBillMapper,
         FactoryBill bill = new FactoryBill();
         bill.setPieceRateId(matchedPrice.getId());
         bill.setQuantity(billQuantity);
+        bill.setUnitPrice(matchedPrice.getPrice());
         bill.setCreatedDate(workOrder.getCreatedDate());
         bill.setBill(MoneyUtil.scale(BigDecimal.valueOf(billQuantity).multiply(matchedPrice.getPrice())));
         return bill;
@@ -512,6 +536,7 @@ public class FactoryBillServiceImpl extends LedgerServiceImpl<FactoryBillMapper,
         if (bill == null) {
             throw new BizException("该工单已选择计件项，但找不到对应的工厂账单，请先核对账单数据，工单未修改");
         }
+        Batch originalBatch = bill.getBatchId() == null ? null : batchService.getById(bill.getBatchId());
         FactoryBill desired = buildAutoBill(workOrder);
         FactoryPieceRate matchedPrice = factoryPieceRateService.getById(workOrder.getPieceRateId());
         String styleNumber = resolveStyleNumber(matchedPrice);
@@ -521,12 +546,28 @@ public class FactoryBillServiceImpl extends LedgerServiceImpl<FactoryBillMapper,
         }
         Batch batch = batchService.findOrCreate(workOrder.getFactoryId(), number, styleNumber);
 
+        // 同厂、同一计件项时，调数量或搬床沿用原账单成交单价（与手工账单一致）。
+        // 只有明确改选计费项/成衣厂，或历史上没有快照时，才按当前价建立新快照。
+        // 调价接口主动重算时已同步改写自动账单的这两列，因此之后的编辑不会再次套用现价。
+        boolean keepOriginalPricing = originalBatch != null
+                && Objects.equals(originalBatch.getFactoryId(), workOrder.getFactoryId())
+                && Objects.equals(bill.getPieceRateId(), desired.getPieceRateId())
+                && bill.getUnitPrice() != null;
+        BigDecimal effectiveUnitPrice = keepOriginalPricing ? bill.getUnitPrice() : desired.getUnitPrice();
+        BigDecimal effectiveBill = keepOriginalPricing
+                && Objects.equals(bill.getQuantity(), desired.getQuantity())
+                && bill.getBill() != null
+                ? bill.getBill()
+                : MoneyUtil.scale(BigDecimal.valueOf(desired.getQuantity()).multiply(effectiveUnitPrice));
+
         boolean changed = !Objects.equals(bill.getBatchId(), batch.getId())
                 || !Objects.equals(bill.getPieceRateId(), desired.getPieceRateId())
                 || !Objects.equals(bill.getQuantity(), desired.getQuantity())
+                || bill.getUnitPrice() == null
+                || bill.getUnitPrice().compareTo(effectiveUnitPrice) != 0
                 || !Objects.equals(bill.getCreatedDate(), desired.getCreatedDate())
                 || bill.getBill() == null
-                || bill.getBill().compareTo(desired.getBill()) != 0;
+                || bill.getBill().compareTo(effectiveBill) != 0;
         if (!changed) {
             return;
         }
@@ -543,8 +584,9 @@ public class FactoryBillServiceImpl extends LedgerServiceImpl<FactoryBillMapper,
         }
         bill.setPieceRateId(desired.getPieceRateId());
         bill.setQuantity(desired.getQuantity());
+        bill.setUnitPrice(effectiveUnitPrice);
         bill.setCreatedDate(desired.getCreatedDate());
-        bill.setBill(desired.getBill());
+        bill.setBill(effectiveBill);
         bill.setBatchId(batch.getId());
         if (!updateById(bill)) {
             throw new BizException("同步工厂账单失败：账单可能已被其他人修改，请刷新后重试");

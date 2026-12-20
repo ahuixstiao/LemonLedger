@@ -36,7 +36,7 @@ public interface FactoryBillMapper extends BaseMapper<FactoryBill> {
      * @param endDate     账单结束日期
      * @return 受影响账单条数
      */
-    @Update("UPDATE factory_bill SET bill = ROUND(quantity * #{price}, 2) "
+    @Update("UPDATE factory_bill SET bill = ROUND(quantity * #{price}, 2), unit_price = #{price} "
             + "WHERE piece_rate_id = #{pieceRateId} AND flag = 0 "
             + "AND created_date BETWEEN #{startDate} AND #{endDate} "
             + "AND settlement_status = 0 "

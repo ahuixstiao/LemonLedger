@@ -4,13 +4,16 @@ import cn.idev.excel.FastExcel;
 import cn.idev.excel.write.style.HorizontalCellStyleStrategy;
 import cn.idev.excel.write.metadata.style.WriteCellStyle;
 import cn.idev.excel.write.metadata.style.WriteFont;
+import cn.dev33.satoken.stp.StpUtil;
 import com.ledger.common.exception.BizException;
 import com.ledger.common.result.Result;
 import com.ledger.common.util.BillFileNameUtil;
 import com.ledger.db.entity.FactoryBillSettlement;
 import com.ledger.db.entity.FactoryBillSettlementItem;
+import com.ledger.db.entity.SysUser;
 import com.ledger.db.entity.dto.FactoryBillDto;
 import com.ledger.db.service.settlement.IFactoryBillSettlementService;
+import com.ledger.db.service.ISysUserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -37,6 +40,7 @@ import java.util.List;
 public class AdminSettlementController {
 
     private final IFactoryBillSettlementService settlementService;
+    private final ISysUserService sysUserService;
 
     /**
      * 结算单分页列表。
@@ -69,17 +73,51 @@ public class AdminSettlementController {
         return settlementService.querySettlementItems(settlementId);
     }
 
-    /**
-     * 登记结清：记已付金额与付款日期，状态按金额自动算。
-     */
-    @PutMapping("/{id}/settle")
-    public Result<Object> settle(@PathVariable String id, @RequestBody SettlementSettleRequest request) {
+    /** 查询某张结算单的付款/反结算只追加流水。 */
+    @GetMapping("/{id}/payments")
+    public Result<Object> payments(@PathVariable String id) {
         Integer settlementId = parseIntegerParam(id);
         if (settlementId == null) {
             throw new BizException("结算单ID不对");
         }
-        LocalDate paidDate = parseDate(request.getPaidDate());
-        return settlementService.settle(settlementId, request.getPaidAmount(), paidDate, request.getRemark());
+        return settlementService.queryPayments(settlementId);
+    }
+
+    /**
+     * 登记一笔新付款并追加到流水。历史累计已付金额只由服务端从流水推导，不接受客户端覆盖。
+     */
+    @PostMapping("/{id}/payments")
+    public Result<Object> addPayment(@PathVariable String id, @RequestBody(required = false) PaymentRequest request) {
+        Integer settlementId = parseIntegerParam(id);
+        if (settlementId == null) {
+            throw new BizException("结算单ID不对");
+        }
+        if (request == null) {
+            throw new BizException("请填写付款信息");
+        }
+        String[] operator = currentOperator();
+        return settlementService.addPayment(settlementId, request.getAmount(), parseDate(request.getPaidDate()),
+                request.getRemark(), request.getExpectedVersion(), operator[0], operator[1]);
+    }
+
+    /** 对一笔原付款办理整笔反结算，必须填写原因；原流水保留，另追加等额负数流水。 */
+    @PostMapping("/{id}/payments/{paymentId}/reverse")
+    public Result<Object> reversePayment(@PathVariable String id, @PathVariable String paymentId,
+                                         @RequestBody(required = false) ReversePaymentRequest request) {
+        Integer settlementId = parseIntegerParam(id);
+        if (settlementId == null) {
+            throw new BizException("结算单ID不对");
+        }
+        Long ledgerId = parseLongParam(paymentId);
+        if (ledgerId == null) {
+            throw new BizException("付款记录ID不对");
+        }
+        if (request == null) {
+            throw new BizException("请填写反结算原因");
+        }
+        String[] operator = currentOperator();
+        return settlementService.reversePayment(settlementId, ledgerId, request.getReason(),
+                request.getExpectedVersion(), operator[0], operator[1]);
     }
 
     /**
@@ -224,16 +262,49 @@ public class AdminSettlementController {
         }
     }
 
-    /**
-     * 结清登记请求体。
-     */
+    private Long parseLongParam(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            long parsed = Long.parseLong(value.trim());
+            return parsed > 0 ? parsed : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /** 从当前后台会话取登记人账号ID和姓名快照，不信任客户端传入的操作人。 */
+    private String[] currentOperator() {
+        long loginId = StpUtil.getLoginIdAsLong();
+        SysUser user = sysUserService.getById(loginId);
+        if (user == null) {
+            throw new BizException("登录信息已失效，请重新登录");
+        }
+        String name = user.getNickname() == null || user.getNickname().isBlank()
+                ? user.getUsername() : user.getNickname();
+        return new String[]{String.valueOf(loginId), name};
+    }
+
+    /** 登记一笔付款的请求体；已付金额由服务端从流水推导，不在这里接收累计值。 */
     @lombok.Data
-    public static class SettlementSettleRequest {
-        /** 已付金额（累计），为空表示不改 */
-        private BigDecimal paidAmount;
+    public static class PaymentRequest {
+        /** 本次付款金额，必须大于 0 */
+        private BigDecimal amount;
         /** 付款日期 yyyy-MM-dd */
         private String paidDate;
         /** 备注 */
         private String remark;
+        /** 页面读取结算单时的版本号 */
+        private Integer expectedVersion;
+    }
+
+    /** 整笔反结算请求体。 */
+    @lombok.Data
+    public static class ReversePaymentRequest {
+        /** 反结算原因，必填 */
+        private String reason;
+        /** 页面读取结算单时的版本号 */
+        private Integer expectedVersion;
     }
 }

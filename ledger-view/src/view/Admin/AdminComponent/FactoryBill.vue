@@ -181,7 +181,7 @@
       <el-form
         ref="billInfoFormRef"
         :model="factoryBillInfoRef"
-        :rules="addBillInfoRules"
+        :rules="billInfoRules"
         label-position="top"
       >
         <el-form-item label="成衣厂" prop="factoryId">
@@ -214,6 +214,14 @@
             />
           </el-select>
         </el-form-item>
+        <el-alert
+          v-if="data.editBillDialogMode === 1"
+          class="unit-price-tip"
+          :type="billPricingPreview.type"
+          :closable="false"
+          show-icon
+          :title="billPricingPreview.title"
+          :description="billPricingPreview.description" />
 
         <el-form-item label="数量（件）" prop="quantity">
           <el-input v-model="factoryBillInfoRef.quantity" placeholder="输入数量" />
@@ -371,7 +379,10 @@ const data = reactive({
   pageSize: 10,
   total: 0,
   editBillDialogVisible: false,
-  editBillDialogMode: 0 // 0 为新增、1 为编辑
+  editBillDialogMode: 0, // 0 为新增、1 为编辑
+  editingLegacyPricing: false,
+  originalBillFactoryId: null,
+  originalBillPieceRateId: null
 })
 
 // 账单总数
@@ -705,6 +716,7 @@ const factoryBillInfoInit = {
   id: '',
   factoryId: '',
   pieceRateId: '',
+  price: '',
   number: '',
   quantity: '',
   createdDate: ''
@@ -718,6 +730,10 @@ const openEditBillDialog = async bill => {
     return
   }
   await queryFactoryStyleNumberListHandle(bill.factoryId)
+  data.originalBillFactoryId = bill.factoryId
+  data.originalBillPieceRateId = bill.pieceRateId ?? null
+  data.editingLegacyPricing = bill.pieceRateId == null
+    || !data.styleNumberList.some(item => Number(item.id) === Number(bill.pieceRateId))
   openEditDialog(factoryBillInfoRef, bill, data, 'editBillDialogMode', 'editBillDialogVisible')
 }
 
@@ -725,10 +741,16 @@ const openCreateBillDialog = () => {
   openCreateDialog(factoryBillInfoRef, factoryBillInfoInit, data, 'editBillDialogMode', 'editBillDialogVisible')
   billSubmitKey.value = newSubmitKey()
   data.styleNumberList = []
+  data.editingLegacyPricing = false
+  data.originalBillFactoryId = null
+  data.originalBillPieceRateId = null
 }
 
 const resetBillForm = () => {
   resetReactiveForm(factoryBillInfoRef, factoryBillInfoInit, billInfoFormRef)
+  data.editingLegacyPricing = false
+  data.originalBillFactoryId = null
+  data.originalBillPieceRateId = null
 }
 
 const closeBillDialog = () => {
@@ -770,6 +792,67 @@ const addBillInfoRules = reactive({
   quantity: [{ required: true, message: '请输入数量', trigger: 'blur' }, onlyNumberRule],
   createdDate: [{ required: true, message: '请选择账单日期', trigger: 'blur' }]
 })
+
+// 历史空关联/失效关联的手工账单：不换厂、不重选计件项时可以只按原成交价改数量。
+const legacyPriceOptional = computed(() =>
+  data.editBillDialogMode === 1
+  && data.editingLegacyPricing
+  && String(factoryBillInfoRef.factoryId) === String(data.originalBillFactoryId)
+)
+
+const billInfoRules = computed(() => ({
+  ...addBillInfoRules,
+  pieceRateId: legacyPriceOptional.value ? [] : addBillInfoRules.pieceRateId
+}))
+
+const selectedBillRate = computed(() =>
+  data.styleNumberList.find(item => Number(item.id) === Number(factoryBillInfoRef.pieceRateId))
+)
+
+// 保存时只有“原计费项未变”才沿用历史成交价；一旦改选有效计费项，按所选项目的当前价重算。
+const keepsOriginalBillPricing = computed(() => {
+  if (data.editBillDialogMode !== 1 || String(factoryBillInfoRef.factoryId) !== String(data.originalBillFactoryId)) return false
+  const selected = factoryBillInfoRef.pieceRateId
+  const original = data.originalBillPieceRateId
+  if (selected == null || selected === '') return original == null || original === ''
+  return original != null && original !== '' && Number(selected) === Number(original)
+})
+
+const billPricingPreview = computed(() => {
+  if (keepsOriginalBillPricing.value && legacyPriceOptional.value) {
+    return {
+      type: 'warning',
+      title: '这张历史账单没有可用的计件项关联，仍可保留原价修改',
+      description: `不选择新计件项时沿用历史成交单价 ¥${snapshotPriceText(factoryBillInfoRef.price)}/件，金额按该快照重算；如选择了新计件项，将同时更新关联并按新项目的当前价重算。`
+    }
+  }
+  if (keepsOriginalBillPricing.value) {
+    return {
+      type: 'info',
+      title: '修改保留成交单价快照',
+      description: `当前按成交单价 ¥${snapshotPriceText(factoryBillInfoRef.price)}/件，只改数量、床号、日期等不会跟随现价变化；如改选其他计件项，将按新项目的当前价重算。`
+    }
+  }
+  if (selectedBillRate.value) {
+    return {
+      type: 'info',
+      title: '已改选计费项，将按当前价重算',
+      description: `保存后将按所选项目当前单价 ¥${snapshotPriceText(selectedBillRate.value.price)}/件 × 数量重算，并更新关联和款式编号。`
+    }
+  }
+  return {
+    type: 'info',
+    title: '请选择本次计费项',
+    description: `原成交单价为 ¥${snapshotPriceText(factoryBillInfoRef.price)}/件；选择新的计费项后，将按所选项目的当前价重算并更新关联。`
+  }
+})
+
+// 列表返回的是成交单价快照，最多 4 位小数；展示时去掉无意义的尾零。
+const snapshotPriceText = value => {
+  const number = Number(value)
+  if (value === '' || value == null || !Number.isFinite(number)) return '–'
+  return number.toFixed(4).replace(/\.?0+$/, '')
+}
 
 // 统计成衣厂账单校验规则
 const statisticalBillRules = reactive({
@@ -905,5 +988,15 @@ useFilterAutoQuery(() => [data.factoryId, data.number, data.styleNumber, data.ca
   font-weight: 700;
   color: var(--brand-1);
   font-variant-numeric: tabular-nums;
+}
+
+.unit-price-tip {
+  margin: -4px 0 16px;
+  border-radius: 10px;
+}
+
+.unit-price-tip :deep(.el-alert__description) {
+  margin-top: 4px;
+  line-height: 1.65;
 }
 </style>

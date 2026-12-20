@@ -26,8 +26,9 @@ import static org.springframework.util.StringUtils.hasText;
 /**
  * 员工产能排行实现。
  *
- * <p>件数、工资、出勤天数都在 SQL 里按员工汇总；
- * 平均单价（元/件）在这里算，顺便补上总计，页面直接渲染即可。</p>
+ * <p>工序件数、工资、出勤天数按每条工作记录汇总：压花和刮胶分别是各自的一道工序，
+ * 不做成品折算，也不把团队完成量算到个人。平均工序单价（元/道）= 工资 ÷ 工序件数，
+ * 为按件数加权的平均值。</p>
  */
 @Slf4j
 @Service
@@ -36,7 +37,7 @@ public class AdminRankServiceImpl implements IAdminRankService {
 
     private final JobMapper jobMapper;
 
-    /** 按日期范围统计员工产能排行，汇总件数与工资并计算平均单价和总计。 */
+    /** 按日期范围统计员工产能排行，汇总工序件数与工资并计算平均工序单价和总计。 */
     @Override
     public Result<Object> queryEmployeeRank(Integer employeeId, String startDate, String endDate) {
         LocalDate today = LocalDate.now();
@@ -55,7 +56,7 @@ public class AdminRankServiceImpl implements IAdminRankService {
         for (EmployeeRankDTO row : rows) {
             totalQuantity += Objects.requireNonNullElse(row.getQuantity(), 0);
             totalSalary = totalSalary.add(Objects.requireNonNullElse(row.getSalary(), BigDecimal.ZERO));
-            // 平均单价：件数为 0 时留空，前端显示「–」
+            // 平均工序单价（元/道）：工序件数为 0 时留空，前端显示「–」
             row.setAvgPrice(row.getQuantity() != null && row.getQuantity() > 0
                     ? row.getSalary().divide(BigDecimal.valueOf(row.getQuantity()), 2, RoundingMode.HALF_UP)
                     : null);

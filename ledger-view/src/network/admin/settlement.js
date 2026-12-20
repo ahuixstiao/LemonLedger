@@ -34,17 +34,39 @@ export function querySettlementItems(id) {
   })
 }
 
+/** 查询某张结算单的付款/反结算流水。 */
+export function querySettlementPayments(id) {
+  return request({
+    url: `/admin/settlement/${id}/payments`,
+    method: 'get'
+  })
+}
+
 /**
- * 登记结清。
+ * 追加一笔付款。只提交本次金额，已付余额由服务端从流水计算。
  *
  * @param {number} id 结算单ID
- * @param {{paidAmount:number,paidDate?:string,remark?:string}} payload
- * @returns {Promise}
+ * @param {{amount:number,paidDate:string,remark?:string,expectedVersion:number}} payload
  */
-export function settleSettlement(id, payload) {
+export function addSettlementPayment(id, payload) {
   return request({
-    url: `/admin/settlement/${id}/settle`,
-    method: 'put',
+    url: `/admin/settlement/${id}/payments`,
+    method: 'post',
+    data: payload
+  })
+}
+
+/**
+ * 对一笔原付款办理整笔反结算，原因必填，原流水保留。
+ *
+ * @param {number} id 结算单ID
+ * @param {number} paymentId 原付款流水ID
+ * @param {{reason:string,expectedVersion:number}} payload
+ */
+export function reverseSettlementPayment(id, paymentId, payload) {
+  return request({
+    url: `/admin/settlement/${id}/payments/${paymentId}/reverse`,
+    method: 'post',
     data: payload
   })
 }

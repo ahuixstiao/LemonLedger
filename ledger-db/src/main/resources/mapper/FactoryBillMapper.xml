@@ -17,6 +17,7 @@
         fjc.category,       <!-- 工作类型名称 -->
         fb.quantity,        <!-- 数量 -->
         fb.bill,            <!-- 账单 -->
+        fb.unit_price as price, <!-- 成交单价快照；历史账单不以当前价覆盖 -->
         fb.created_date,
         fb.settlement_status,
         fb.flag,
@@ -124,7 +125,7 @@
         fq.category_id as categoryId,
         fjc.category,
         fb.quantity,
-        fq.price,
+        fb.unit_price as price, <!-- 导出单价只读成交快照，不取当前计件单价 -->
         fb.bill,
         fb.created_date
 
@@ -189,7 +190,7 @@
                             fb.quantity
                         </when>
                         <when test="col == 'fq.price' or col == 'price'">
-                            fq.price
+                            fb.unit_price
                         </when>
                         <when test="col == 'fb.bill' or col == 'bill'">
                             fb.bill

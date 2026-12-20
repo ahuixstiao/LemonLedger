@@ -30,6 +30,11 @@ public class FactoryBill extends ParentEntity {
     private Integer pieceRateId;
 
     /**
+     * 成交单价快照（元/件）。调价不追溯已入账账单。
+     */
+    private BigDecimal unitPrice;
+
+    /**
      * 数量
      */
     private Integer quantity;

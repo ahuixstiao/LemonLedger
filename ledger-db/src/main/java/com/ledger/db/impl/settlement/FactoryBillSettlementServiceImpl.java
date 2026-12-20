@@ -1,18 +1,21 @@
 package com.ledger.db.impl.settlement;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ledger.common.exception.BizException;
 import com.ledger.common.result.Result;
 import com.ledger.db.entity.Factory;
 import com.ledger.db.entity.FactoryBillSettlement;
 import com.ledger.db.entity.FactoryBillSettlementItem;
+import com.ledger.db.entity.FactoryBillSettlementPayment;
 import com.ledger.db.entity.FactoryMoldFee;
 import com.ledger.db.entity.dto.FactoryBillExportSnapshot;
 import com.ledger.db.entity.dto.FactoryBillDto;
 import com.ledger.db.mapper.FactoryBillMapper;
 import com.ledger.db.mapper.FactoryBillSettlementItemMapper;
 import com.ledger.db.mapper.FactoryBillSettlementMapper;
+import com.ledger.db.mapper.FactoryBillSettlementPaymentMapper;
 import com.ledger.db.service.factory.IFactoryBillService;
 import com.ledger.db.service.factory.IFactoryService;
 import com.ledger.db.service.factory.IFactoryMoldFeeService;
@@ -23,7 +26,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -48,6 +53,7 @@ public class FactoryBillSettlementServiceImpl implements IFactoryBillSettlementS
 
     private final FactoryBillSettlementMapper settlementMapper;
     private final FactoryBillSettlementItemMapper itemMapper;
+    private final FactoryBillSettlementPaymentMapper paymentMapper;
     private final FactoryBillMapper billMapper;
     private final IFactoryMoldFeeService moldFeeService;
     private final IFactoryBillService billService;
@@ -91,7 +97,8 @@ public class FactoryBillSettlementServiceImpl implements IFactoryBillSettlementS
         FactoryBillSettlement target = settlementMapper.selectOne(new LambdaQueryWrapper<FactoryBillSettlement>()
                 .eq(FactoryBillSettlement::getFactoryId, factoryId)
                 .eq(FactoryBillSettlement::getFlag, 0)
-                .ne(FactoryBillSettlement::getStatus, FactoryBillSettlement.STATUS_PAID)
+                .eq(FactoryBillSettlement::getStatus, FactoryBillSettlement.STATUS_UNPAID)
+                .eq(FactoryBillSettlement::getPaidAmount, BigDecimal.ZERO)
                 .eq(startDate != null, FactoryBillSettlement::getStartDate, startDate)
                 .isNull(startDate == null, FactoryBillSettlement::getStartDate)
                 .eq(endDate != null, FactoryBillSettlement::getEndDate, endDate)
@@ -259,49 +266,243 @@ public class FactoryBillSettlementServiceImpl implements IFactoryBillSettlementS
         return Result.ok(items);
     }
 
-    /** 登记结算单的已付金额与付款日期，并按付款比例回写未付/部分/已结清状态。 */
+    /** 查询有效结算单的付款/反结算流水，按追加顺序展示。 */
+    @Override
+    public Result<Object> queryPayments(Integer id) {
+        loadActiveSettlement(id);
+        return Result.ok(listPayments(id.longValue()));
+    }
+
+    /** 追加本次付款，已付余额和付款日期由全部不可变流水推导。 */
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public Result<Object> settle(Integer id, BigDecimal paidAmount, LocalDate paidDate, String remark) {
+    public Result<Object> addPayment(Integer id, BigDecimal amount, LocalDate paidDate, String remark,
+                                     Integer expectedVersion, String operatorId, String operatorName) {
+        FactoryBillSettlement settlement = lockActiveSettlement(id);
+        checkExpectedVersion(settlement, expectedVersion);
+        BigDecimal normalizedAmount = normalizePositiveAmount(amount);
+        if (paidDate == null) {
+            throw new BizException("请选择付款日期");
+        }
+        String cleanRemark = normalizeRemark(remark, 255, "付款备注");
+
+        BigDecimal total = scaleMoney(Objects.requireNonNullElse(settlement.getTotalAmount(), BigDecimal.ZERO));
+        BigDecimal currentPaid = scaleMoney(Objects.requireNonNullElse(settlement.getPaidAmount(), BigDecimal.ZERO));
+        BigDecimal outstanding = total.subtract(currentPaid);
+        if (outstanding.signum() <= 0) {
+            throw new BizException("该结算单已结清，无需再登记付款；如需更正，请先对原付款办理反结算");
+        }
+        if (normalizedAmount.compareTo(outstanding) > 0) {
+            throw new BizException("本次付款不能超过未付余额 ¥" + outstanding.toPlainString());
+        }
+
+        FactoryBillSettlementPayment entry = new FactoryBillSettlementPayment();
+        entry.setSettlementId(id.longValue());
+        entry.setEntryType(FactoryBillSettlementPayment.TYPE_PAYMENT);
+        entry.setAmount(normalizedAmount);
+        entry.setPaidDate(paidDate);
+        entry.setRemark(cleanRemark);
+        entry.setReversedPaymentId(null);
+        entry.setOperatorId(operatorId);
+        entry.setOperatorName(operatorName);
+        entry.setCreatedAt(LocalDateTime.now());
+        paymentMapper.insert(entry);
+
+        List<FactoryBillSettlementPayment> ledger = listPayments(id.longValue());
+        BigDecimal expectedPaid = currentPaid.add(normalizedAmount);
+        applyLedgerToSettlement(settlement, ledger, expectedPaid, cleanRemark);
+        syncStatusDependents(settlement);
+        return Result.ok("付款登记成功", settlement);
+    }
+
+    /** 对原付款整笔反结算：追加等额负数流水，原付款行保持原样。 */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Result<Object> reversePayment(Integer settlementId, Long paymentId, String reason, Integer expectedVersion,
+                                         String operatorId, String operatorName) {
+        FactoryBillSettlement settlement = lockActiveSettlement(settlementId);
+        checkExpectedVersion(settlement, expectedVersion);
+        if (paymentId == null) {
+            throw new BizException("请选择要反结算的付款记录");
+        }
+        String cleanReason = normalizeRemark(reason, 255, "反结算原因");
+        if (cleanReason == null) {
+            throw new BizException("请填写反结算原因");
+        }
+        FactoryBillSettlementPayment original = paymentMapper.selectById(paymentId);
+        if (original == null || !Objects.equals(original.getSettlementId(), settlementId.longValue())) {
+            throw new BizException("付款记录不存在或不属于当前结算单");
+        }
+        if (!Objects.equals(original.getEntryType(), FactoryBillSettlementPayment.TYPE_PAYMENT)
+                || original.getAmount() == null || original.getAmount().signum() <= 0) {
+            throw new BizException("只能对原始付款记录办理反结算，反结算流水不能再次撤销");
+        }
+        Long reversedCount = paymentMapper.selectCount(new LambdaQueryWrapper<FactoryBillSettlementPayment>()
+                .eq(FactoryBillSettlementPayment::getReversedPaymentId, paymentId));
+        if (reversedCount != null && reversedCount > 0) {
+            throw new BizException("该笔付款已反结算，不能重复操作");
+        }
+
+        BigDecimal currentPaid = scaleMoney(Objects.requireNonNullElse(settlement.getPaidAmount(), BigDecimal.ZERO));
+        BigDecimal reverseAmount = original.getAmount().negate().setScale(2, RoundingMode.UNNECESSARY);
+        if (currentPaid.add(reverseAmount).signum() < 0) {
+            throw new IllegalStateException("结算单已付金额小于待反结算的原付款金额，请先核对付款流水");
+        }
+        FactoryBillSettlementPayment reversal = new FactoryBillSettlementPayment();
+        reversal.setSettlementId(settlementId.longValue());
+        reversal.setEntryType(FactoryBillSettlementPayment.TYPE_REVERSAL);
+        reversal.setAmount(reverseAmount);
+        reversal.setPaidDate(LocalDate.now());
+        reversal.setRemark(cleanReason);
+        reversal.setReversedPaymentId(paymentId);
+        reversal.setOperatorId(operatorId);
+        reversal.setOperatorName(operatorName);
+        reversal.setCreatedAt(LocalDateTime.now());
+        paymentMapper.insert(reversal);
+
+        List<FactoryBillSettlementPayment> ledger = listPayments(settlementId.longValue());
+        BigDecimal expectedPaid = currentPaid.add(reverseAmount);
+        applyLedgerToSettlement(settlement, ledger, expectedPaid, cleanReason);
+        syncStatusDependents(settlement);
+        return Result.ok("已反结算该笔付款", settlement);
+    }
+
+    private FactoryBillSettlement loadActiveSettlement(Integer id) {
+        if (id == null) {
+            throw new BizException("结算单ID不能为空");
+        }
+        FactoryBillSettlement settlement = settlementMapper.selectById(id);
+        if (settlement == null || Objects.equals(settlement.getFlag(), 1)) {
+            throw new BizException("结算单不存在或已作废");
+        }
+        return settlement;
+    }
+
+    private FactoryBillSettlement lockActiveSettlement(Integer id) {
+        if (id == null) {
+            throw new BizException("结算单ID不能为空");
+        }
         FactoryBillSettlement settlement = settlementMapper.selectOne(new LambdaQueryWrapper<FactoryBillSettlement>()
                 .eq(FactoryBillSettlement::getId, id)
                 .last("for update"));
         if (settlement == null || Objects.equals(settlement.getFlag(), 1)) {
             throw new BizException("结算单不存在或已作废");
         }
+        return settlement;
+    }
 
-        BigDecimal paid = paidAmount == null ? settlement.getPaidAmount() : paidAmount;
-        if (paid == null) {
-            paid = BigDecimal.ZERO;
+    private void checkExpectedVersion(FactoryBillSettlement settlement, Integer expectedVersion) {
+        if (expectedVersion == null) {
+            throw new BizException("页面版本缺失，请刷新结算单后重试");
         }
-        if (paid.compareTo(BigDecimal.ZERO) < 0) {
-            throw new BizException("已付金额不能是负数");
+        int actual = Objects.requireNonNullElse(settlement.getVersion(), 0);
+        if (expectedVersion != actual) {
+            throw new BizException("该结算单已被其他人更新，请刷新后重试");
         }
-        BigDecimal total = Objects.requireNonNullElse(settlement.getTotalAmount(), BigDecimal.ZERO);
-        if (paid.compareTo(total) > 0) {
-            throw new BizException("已付金额不能超过账单总额 " + total.toPlainString());
-        }
+    }
 
-        settlement.setPaidAmount(paid);
-        if (paidDate != null) {
-            settlement.setPaidDate(paidDate);
+    private BigDecimal normalizePositiveAmount(BigDecimal amount) {
+        if (amount == null) {
+            throw new BizException("请输入本次付款金额");
         }
-        if (hasText(remark)) {
-            settlement.setRemark(remark);
+        if (amount.stripTrailingZeros().scale() > 2) {
+            throw new BizException("付款金额最多保留两位小数");
         }
-        settlement.setStatus(paid.compareTo(BigDecimal.ZERO) <= 0
+        if (amount.signum() <= 0) {
+            throw new BizException("本次付款金额必须大于 0");
+        }
+        if (amount.compareTo(new BigDecimal("9999999999.99")) > 0) {
+            throw new BizException("付款金额超出可登记范围");
+        }
+        return amount.setScale(2, RoundingMode.UNNECESSARY);
+    }
+
+    private String normalizeRemark(String value, int maxLength, String label) {
+        if (!hasText(value)) {
+            return null;
+        }
+        String clean = value.trim();
+        if (clean.length() > maxLength) {
+            throw new BizException(label + "不能超过 " + maxLength + " 个字");
+        }
+        return clean;
+    }
+
+    private BigDecimal scaleMoney(BigDecimal value) {
+        return value.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private List<FactoryBillSettlementPayment> listPayments(Long settlementId) {
+        return paymentMapper.selectList(new LambdaQueryWrapper<FactoryBillSettlementPayment>()
+                .eq(FactoryBillSettlementPayment::getSettlementId, settlementId)
+                .orderByAsc(FactoryBillSettlementPayment::getId));
+    }
+
+    /**
+     * 以流水为准更新结算单头表。条件更新同时再次校验版本，任何并发或计算不一致都回滚整笔追加。
+     */
+    private void applyLedgerToSettlement(FactoryBillSettlement settlement,
+                                         List<FactoryBillSettlementPayment> ledger,
+                                         BigDecimal expectedPaid,
+                                         String latestRemark) {
+        BigDecimal ledgerPaid = BigDecimal.ZERO;
+        Set<Long> reversedIds = ledger.stream()
+                .filter(e -> Objects.equals(e.getEntryType(), FactoryBillSettlementPayment.TYPE_REVERSAL))
+                .map(FactoryBillSettlementPayment::getReversedPaymentId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        LocalDate latestPaidDate = null;
+        for (FactoryBillSettlementPayment entry : ledger) {
+            BigDecimal amount = Objects.requireNonNullElse(entry.getAmount(), BigDecimal.ZERO);
+            ledgerPaid = ledgerPaid.add(amount);
+            if (Objects.equals(entry.getEntryType(), FactoryBillSettlementPayment.TYPE_PAYMENT)
+                    && !reversedIds.contains(entry.getId()) && entry.getPaidDate() != null) {
+                if (latestPaidDate == null || entry.getPaidDate().isAfter(latestPaidDate)) {
+                    latestPaidDate = entry.getPaidDate();
+                }
+            }
+        }
+        ledgerPaid = scaleMoney(ledgerPaid);
+        if (ledgerPaid.compareTo(expectedPaid) != 0) {
+            throw new IllegalStateException("结算单付款流水合计与预期已付金额不一致，已取消本次操作");
+        }
+        BigDecimal total = scaleMoney(Objects.requireNonNullElse(settlement.getTotalAmount(), BigDecimal.ZERO));
+        if (ledgerPaid.signum() < 0 || ledgerPaid.compareTo(total) > 0) {
+            throw new IllegalStateException("结算单付款流水合计超出合法范围，已取消本次操作");
+        }
+        int status = ledgerPaid.signum() == 0
                 ? FactoryBillSettlement.STATUS_UNPAID
-                : (paid.compareTo(total) >= 0 ? FactoryBillSettlement.STATUS_PAID : FactoryBillSettlement.STATUS_PARTIAL));
-        settlementMapper.updateById(settlement);
+                : (ledgerPaid.compareTo(total) == 0 ? FactoryBillSettlement.STATUS_PAID : FactoryBillSettlement.STATUS_PARTIAL);
+        int oldVersion = Objects.requireNonNullElse(settlement.getVersion(), 0);
+        int updated = settlementMapper.update(null, new LambdaUpdateWrapper<FactoryBillSettlement>()
+                .set(FactoryBillSettlement::getPaidAmount, ledgerPaid)
+                .set(FactoryBillSettlement::getPaidDate, latestPaidDate)
+                .set(FactoryBillSettlement::getStatus, status)
+                .set(FactoryBillSettlement::getRemark, latestRemark)
+                .set(FactoryBillSettlement::getUpdatedDate, LocalDate.now())
+                .set(FactoryBillSettlement::getVersion, oldVersion + 1)
+                .eq(FactoryBillSettlement::getId, settlement.getId())
+                .eq(FactoryBillSettlement::getVersion, oldVersion)
+                .eq(FactoryBillSettlement::getFlag, 0));
+        if (updated != 1) {
+            throw new BizException("该结算单已被其他人更新，请刷新后重试");
+        }
+        settlement.setPaidAmount(ledgerPaid);
+        settlement.setPaidDate(latestPaidDate);
+        settlement.setStatus(status);
+        settlement.setRemark(latestRemark);
+        settlement.setUpdatedDate(LocalDate.now());
+        settlement.setVersion(oldVersion + 1);
+    }
 
-        // 模具费状态跟着结算单走：结清时置为已结算；从已结清调低、退回到部分/未结清时同步退回未结算
+    private void syncStatusDependents(FactoryBillSettlement settlement) {
+        Integer id = settlement.getId();
+        // 模具费状态跟着结算单走；部分/未结清时恢复未结算，已结清才置为已结算。
         moldFeeService.markPaidByIds(queryMoldFeeIds(id),
                 Objects.equals(settlement.getStatus(), FactoryBillSettlement.STATUS_PAID)
                         ? FactoryMoldFee.STATUS_PAID : FactoryMoldFee.STATUS_UNPAID);
-
-        // 重算快照里各账单的结算状态：只有出现在「已结清」结算单里的账单才算已结清
+        // 只有出现在「已结清」结算单里的账单才算已结清。
         recomputeBillSettlementStatus(queryBillIds(id));
-        return Result.ok(settlement);
     }
 
     /** 作废结算单，结算单与明细一起逻辑删除。 */
@@ -313,6 +514,12 @@ public class FactoryBillSettlementServiceImpl implements IFactoryBillSettlementS
                 .last("for update"));
         if (settlement == null || Objects.equals(settlement.getFlag(), 1)) {
             throw new BizException("结算单不存在或已作废");
+        }
+        List<FactoryBillSettlementPayment> ledger = listPayments(id.longValue());
+        BigDecimal paid = ledger.stream().map(e -> Objects.requireNonNullElse(e.getAmount(), BigDecimal.ZERO))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (paid.signum() > 0) {
+            throw new BizException("该结算单尚有已付金额，不能直接作废；请先逐笔反结算并填写原因，余额归零后再作废");
         }
         List<Integer> billIds = queryBillIds(id);
         // 作废后模具费回到未结算，重新导出时会再次带上
