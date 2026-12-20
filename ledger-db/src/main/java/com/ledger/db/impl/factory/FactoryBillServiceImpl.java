@@ -531,6 +531,16 @@ public class FactoryBillServiceImpl extends LedgerServiceImpl<FactoryBillMapper,
             return;
         }
         assertBillNotLocked(bill, "修改会影响账单金额、工厂、床号、款式、计价项、数量或日期（工单未修改）");
+        // 工单搬到新床/新计价项/新日期后，自动账单也要遵守手工补账同样的判重：
+        // 同床同日同计价项已有另一张有效账单（手工或别的工单生成）时整单回滚。
+        // 必须排除当前这张账单自身，否则任何调整都会误判成重复。
+        String duplicateDateTips = BillDuplicateCheckUtil.findDuplicateBillDates(
+                factoryBillMapper, workOrder.getFactoryId(), number, styleNumber,
+                desired.getPieceRateId(), desired.getCreatedDate(), bill.getId(), 0);
+        if (StrUtil.isNotBlank(duplicateDateTips)) {
+            throw new BizException("修改失败：该床在 " + duplicateDateTips
+                    + " 已经有一张相同计价项的工厂账单，不能重复生成自动账单；请核对已有账单后再修改工单");
+        }
         bill.setPieceRateId(desired.getPieceRateId());
         bill.setQuantity(desired.getQuantity());
         bill.setCreatedDate(desired.getCreatedDate());

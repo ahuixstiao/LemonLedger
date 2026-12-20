@@ -11,10 +11,10 @@ import com.ledger.common.util.BillFileNameUtil;
 import com.ledger.common.util.MoneyUtil;
 import com.ledger.db.entity.Factory;
 import com.ledger.db.entity.FactoryMoldFee;
+import com.ledger.db.entity.dto.FactoryBillExportSnapshot;
 import com.ledger.db.entity.dto.FactoryBillDto;
 import com.ledger.db.entity.dto.FactoryBillSaveDto;
 import com.ledger.db.service.factory.IFactoryBillService;
-import com.ledger.db.service.factory.IFactoryMoldFeeService;
 import com.ledger.db.service.factory.IFactoryService;
 import com.ledger.db.service.settlement.IFactoryBillSettlementService;
 
@@ -56,8 +56,6 @@ public class FactoryBillController {
     private final IFactoryBillService factoryBillService;
 
     private final IFactoryBillSettlementService factoryBillSettlementService;
-
-    private final IFactoryMoldFeeService moldFeeService;
 
     private final IFactoryService factoryService;
 
@@ -142,20 +140,15 @@ public class FactoryBillController {
         List<String> parsedSortFields = splitCsv(sortFields);
         List<String> parsedSortOrders = splitCsv(sortOrders);
 
-        // 查询数据
-        List<FactoryBillDto> queryResult = factoryBillService.exportFactoryBillExcelByCondition(
-                parsedFactoryId,
-                startDate,
-                endDate,
-                parsedSortFields,
-                parsedSortOrders
-        );
-
-        // 同一区间内还没结算的模具费，跟着账单一起导出、一起落快照
         LocalDate parsedStartDate = parseOptionalDate(startDate);
         LocalDate parsedEndDate = parseOptionalDate(endDate);
-        List<FactoryMoldFee> moldFees = moldFeeService.queryUnsettledByFactory(
-                parsedFactoryId, parsedStartDate, parsedEndDate);
+
+        // 在同一个事务里锁厂、读取最新未结账单/模具费、校验占用并落快照。
+        // 快照失败或费用已被其他结算单占用会直接抛业务异常；不再吞异常继续出 Excel。
+        FactoryBillExportSnapshot export = factoryBillSettlementService.generateSettlementOnExport(
+                parsedFactoryId, parsedStartDate, parsedEndDate, parsedSortFields, parsedSortOrders);
+        List<FactoryBillDto> queryResult = export.getBills();
+        List<FactoryMoldFee> moldFees = export.getMoldFees();
 
         // 一条账单、一笔模具费都没有：说明这个区间已经结清（或本来就没单），
         // 导出空表 + 落 0 元结算单只会让人以为数据丢了，直接提示去结算页重导。
@@ -175,20 +168,6 @@ public class FactoryBillController {
         if (!hasText(factoryName)) {
             Factory factory = factoryService.getById(parsedFactoryId);
             factoryName = factory != null && hasText(factory.getFactoryName()) ? factory.getFactoryName() : "成衣厂";
-        }
-
-        // 导出即落一条结算单快照：以后要知道这一批结没结清，看结算单列表就行
-        try {
-            factoryBillSettlementService.snapshotOnExport(
-                    parsedFactoryId,
-                    factoryName,
-                    parsedStartDate,
-                    parsedEndDate,
-                    new ArrayList<>(queryResult),
-                    moldFees);
-        } catch (Exception exception) {
-            // 快照失败不该让导出也失败，记日志继续导出
-            log.error("生成账单结算单快照失败，工厂ID: {}", parsedFactoryId, exception);
         }
 
         // 查询结果可能是只读列表，复制一份再追加"空行 + 总计行"

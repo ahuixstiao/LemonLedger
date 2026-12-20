@@ -302,32 +302,27 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
             factoryBillService.lockEditableAutoBill(original, workOrder);
         }
 
-        // 工单工作类型改了，已认领的工作记录（categoryId 是认领时抄的）要一起改成新工作类型，
-        // 并按新工作类型对应的员工计件单价重算工资；缺价则整单回滚，不留下半新半旧的记录。
-        if (!Objects.equals(original.getCategoryId(), workOrder.getCategoryId())) {
-            syncClaimedJobCategories(original.getId(), workOrder.getCategoryId());
-        }
-
         // 计数列只由认领/撤销维护，编辑工单时不能用请求里的值覆盖
         workOrder.setClaimedEmboss(null);
         workOrder.setClaimedGlue(null);
 
-        // 床号/款式/厂改了，先改床本身，由它把关联的工单、账单、工作记录一起刷新；
-        // 没挂床的老数据（迁移前的）这里补挂一张。
-        // 目标床号+款式已经有另一张床时，renameBatch 直接返回那张床（把工单挪过去），不会报错
+        // 编辑一张工单只移动、刷新这一张工单和它自己的认领记录。
+        // 床（厂 + 床号 + 款式）可能同时被别的工单、手工工作记录和账单引用，
+        // 不能重命名整张共用床，也不能按 batch_id 批量改其它单据。
         Integer oldBatchId = original.getBatchId();
-        Integer batchId = oldBatchId;
-        if (batchId == null) {
-            Batch batch = batchService.findOrCreate(workOrder.getFactoryId(), workOrder.getNumber(), workOrder.getStyleNumber());
-            batchId = batch.getId();
-        } else {
-            batchId = batchService.renameBatch(batchId, workOrder.getFactoryId(), workOrder.getNumber(), workOrder.getStyleNumber()).getId();
-        }
+        Batch targetBatch = batchService.findOrCreate(
+                workOrder.getFactoryId(), workOrder.getNumber(), workOrder.getStyleNumber());
+        Integer batchId = targetBatch.getId();
         workOrder.setBatchId(batchId);
 
         if (!updateById(workOrder)) {
             throw new BizException("修改工单失败：该工单不存在，或已被其他人修改，请刷新后重试");
         }
+
+        // 认领记录上的床号、款式、厂和类型都是认领时抄下的派生列：
+        // 本工单搬到新床时只跟过去，工作类型改了还要按新类型重算工资。
+        // 缺价时抛异常，让工单、认领记录和账单在同一事务里一起回滚。
+        syncClaimedJobs(original, workOrder, targetBatch);
 
         if (nowMapped) {
             if (!wasMapped) {
@@ -495,39 +490,66 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
     }
 
     /**
-     * 工单改工作类型时，把该工单下未删除的已认领工作记录同步改成新工作类型并重算工资。
+     * 同步本工单下未删除的认领记录，不触碰同床的手工记录或其他工单的记录。
+     *
+     * <p>床/厂/款式字段始终以目标床为准；只有工作类型变化时才改 categoryId，
+     * 并按新类型 + 原工作方式对应的计件单价重算工资。原工作方式保持不变。</p>
      */
-    private void syncClaimedJobCategories(Integer workOrderId, Integer newCategoryId) {
+    private void syncClaimedJobs(JobWorkOrder original, JobWorkOrder updated, Batch targetBatch) {
         List<Job> claimedJobs = jobMapper.selectList(
                 Wrappers.<Job>lambdaQuery()
-                        .eq(Job::getWorkOrderId, workOrderId)
+                        .eq(Job::getWorkOrderId, original.getId())
                         .eq(Job::getFlag, 0));
-        if (claimedJobs.isEmpty()) {
+        if (claimedJobs == null || claimedJobs.isEmpty()) {
             return;
         }
-        List<JobPieceRate> rates = jobPieceRateService.lambdaQuery()
-                .eq(JobPieceRate::getCategoryId, newCategoryId)
-                .list();
+        Integer newCategoryId = updated.getCategoryId();
+        boolean categoryChanged = !Objects.equals(original.getCategoryId(), newCategoryId);
         Map<Integer, BigDecimal> priceByMode = new HashMap<>();
-        for (JobPieceRate rate : rates) {
-            if (rate.getModeId() != null && rate.getPrice() != null
-                    && rate.getPrice().signum() > 0) {
-                priceByMode.putIfAbsent(rate.getModeId(), rate.getPrice());
+        if (categoryChanged) {
+            List<JobPieceRate> rates = jobPieceRateService.lambdaQuery()
+                    .eq(JobPieceRate::getCategoryId, newCategoryId)
+                    .list();
+            for (JobPieceRate rate : rates) {
+                if (rate.getModeId() != null && rate.getPrice() != null
+                        && rate.getPrice().signum() > 0) {
+                    priceByMode.putIfAbsent(rate.getModeId(), rate.getPrice());
+                }
             }
         }
         for (Job job : claimedJobs) {
-            BigDecimal price = job.getModeId() == null ? null : priceByMode.get(job.getModeId());
-            if (price == null) {
-                throw new BizException("该工单已被认领，但员工计件单价里缺少新工作类型对应的价格，"
-                        + "不能修改工作类型；请先补充员工计件单价");
+            boolean changed = false;
+            if (!Objects.equals(job.getBatchId(), targetBatch.getId())) {
+                job.setBatchId(targetBatch.getId());
+                changed = true;
             }
-            job.setCategoryId(newCategoryId);
-            if (job.getQuantity() == null || job.getQuantity() <= 0) {
-                throw new BizException("该工单存在数量异常的工作记录，不能修改工作类型");
+            if (!Objects.equals(job.getFactoryId(), targetBatch.getFactoryId())) {
+                job.setFactoryId(targetBatch.getFactoryId());
+                changed = true;
             }
-            job.setSalary(MoneyUtil.scale(BigDecimal.valueOf(job.getQuantity()).multiply(price)));
-            if (jobMapper.updateById(job) != 1) {
-                throw new BizException("同步认领记录的工作类型失败，请刷新后重试");
+            if (!Objects.equals(job.getNumber(), targetBatch.getNumber())) {
+                job.setNumber(targetBatch.getNumber());
+                changed = true;
+            }
+            if (!Objects.equals(job.getStyleNumber(), targetBatch.getStyleNumber())) {
+                job.setStyleNumber(targetBatch.getStyleNumber());
+                changed = true;
+            }
+            if (categoryChanged) {
+                BigDecimal price = job.getModeId() == null ? null : priceByMode.get(job.getModeId());
+                if (price == null) {
+                    throw new BizException("该工单已被认领，但员工计件单价里缺少新工作类型对应的价格，"
+                            + "不能修改工作类型；请先补充员工计件单价");
+                }
+                if (job.getQuantity() == null || job.getQuantity() <= 0) {
+                    throw new BizException("该工单存在数量异常的工作记录，不能修改工作类型");
+                }
+                job.setCategoryId(newCategoryId);
+                job.setSalary(MoneyUtil.scale(BigDecimal.valueOf(job.getQuantity()).multiply(price)));
+                changed = true;
+            }
+            if (changed && jobMapper.updateById(job) != 1) {
+                throw new BizException("同步认领记录失败，请刷新后重试");
             }
         }
     }

@@ -3,8 +3,7 @@ package com.ledger.db.service.settlement;
 import com.ledger.common.result.Result;
 import com.ledger.db.entity.FactoryBillSettlement;
 import com.ledger.db.entity.FactoryBillSettlementItem;
-import com.ledger.db.entity.FactoryMoldFee;
-import com.ledger.db.entity.dto.FactoryBillDto;
+import com.ledger.db.entity.dto.FactoryBillExportSnapshot;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -19,25 +18,24 @@ import java.util.List;
 public interface IFactoryBillSettlementService {
 
     /**
-     * 导出账单时落一条快照。
+     * 导出时在同一事务内读取未结费用、校验占用并落结算单快照。
      *
-     * <p>同一成衣厂、同一区间如果还有没结清的结算单，就把金额和明细刷新到那条上；
-     * 已经结清的不动，另开一条，避免把结算凭证改掉。</p>
+     * <p>同一成衣厂、同一区间如果还有没结清且未被其他结算单占用的草稿，
+     * 就把金额和明细刷新到那条上；已经被其他未作废结算单占用的账单或模具费
+     * 会让整个事务回滚并抛出业务异常，避免同一笔费用重复出现在两张结算单中。</p>
      *
      * @param factoryId   成衣厂ID
-     * @param factoryName 成衣厂名称
      * @param startDate   导出起始日期，可为空
      * @param endDate     导出截止日期，可为空
-     * @param rows        本次导出的账单行（不含总计行）
-     * @param moldFees    本次导出的模具费行（区间内未结算），可为空
-     * @return 结算单
+     * @param sortFields  导出排序字段，可为空
+     * @param sortOrders  导出排序方向，可为空
+     * @return 事务内实际读取并已落快照的账单、模具费与结算单
      */
-    FactoryBillSettlement snapshotOnExport(Integer factoryId,
-                                           String factoryName,
-                                           LocalDate startDate,
-                                           LocalDate endDate,
-                                           List<FactoryBillDto> rows,
-                                           List<FactoryMoldFee> moldFees);
+    FactoryBillExportSnapshot generateSettlementOnExport(Integer factoryId,
+                                                          LocalDate startDate,
+                                                          LocalDate endDate,
+                                                          List<String> sortFields,
+                                                          List<String> sortOrders);
 
     /**
      * 结算单分页列表。

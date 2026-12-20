@@ -4,13 +4,17 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ledger.common.exception.BizException;
 import com.ledger.common.result.Result;
+import com.ledger.db.entity.Factory;
 import com.ledger.db.entity.FactoryBillSettlement;
 import com.ledger.db.entity.FactoryBillSettlementItem;
 import com.ledger.db.entity.FactoryMoldFee;
+import com.ledger.db.entity.dto.FactoryBillExportSnapshot;
 import com.ledger.db.entity.dto.FactoryBillDto;
 import com.ledger.db.mapper.FactoryBillMapper;
 import com.ledger.db.mapper.FactoryBillSettlementItemMapper;
 import com.ledger.db.mapper.FactoryBillSettlementMapper;
+import com.ledger.db.service.factory.IFactoryBillService;
+import com.ledger.db.service.factory.IFactoryService;
 import com.ledger.db.service.factory.IFactoryMoldFeeService;
 import com.ledger.db.service.settlement.IFactoryBillSettlementService;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +27,8 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 /**
@@ -44,28 +50,107 @@ public class FactoryBillSettlementServiceImpl implements IFactoryBillSettlementS
     private final FactoryBillSettlementItemMapper itemMapper;
     private final FactoryBillMapper billMapper;
     private final IFactoryMoldFeeService moldFeeService;
+    private final IFactoryBillService billService;
+    private final IFactoryService factoryService;
 
-    /** 导出账单时生成结算单快照：汇总金额件数，已有未结清单则刷新并重建明细。 */
+    /**
+     * 导出时在同一事务内读取费用、校验跨结算单占用并生成/刷新快照。
+     *
+     * <p>锁住成衣厂行后，所有导出都按工厂串行；读取账单、读取模具费、检查其它结算单占用、
+     * 写入快照在同一个事务中，任一步失败都不会留下半套快照，也不会把未落快照的数据当成功导出。</p>
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public FactoryBillSettlement snapshotOnExport(Integer factoryId,
-                                                  String factoryName,
-                                                  LocalDate startDate,
-                                                  LocalDate endDate,
-                                                  List<FactoryBillDto> rows,
-                                                  List<FactoryMoldFee> moldFees) {
+    public FactoryBillExportSnapshot generateSettlementOnExport(Integer factoryId,
+                                                                 LocalDate startDate,
+                                                                 LocalDate endDate,
+                                                                 List<String> sortFields,
+                                                                 List<String> sortOrders) {
         if (factoryId == null) {
-            return null;
+            throw new BizException("工厂ID不能为空");
         }
-        List<FactoryBillDto> bills = rows == null ? new ArrayList<>() : rows;
-        List<FactoryMoldFee> moldFeeRows = moldFees == null ? new ArrayList<>() : moldFees;
+        // 锁必须早于任何读取：后到的事务要等前一笔导出提交，再读取最新未结费用与占用关系。
+        billMapper.lockFactoryForUpdate(factoryId);
+        List<FactoryBillDto> queriedBills = billService.exportFactoryBillExcelByCondition(
+                factoryId, dateText(startDate), dateText(endDate), sortFields, sortOrders);
+        List<FactoryBillDto> bills = queriedBills == null ? new ArrayList<>() : new ArrayList<>(queriedBills);
+        List<FactoryMoldFee> queriedMoldFees = moldFeeService.queryUnsettledByFactory(factoryId, startDate, endDate);
+        List<FactoryMoldFee> moldFeeRows = queriedMoldFees == null ? new ArrayList<>() : new ArrayList<>(queriedMoldFees);
+
+        FactoryBillExportSnapshot export = new FactoryBillExportSnapshot();
+        export.setBills(bills);
+        export.setMoldFees(moldFeeRows);
 
         // 这一批什么都没导出来（区间内账单都已结清 / 都被删掉）：不建 0 元结算单，
         // 也不要拿空数据把已有未结清单刷成 0，原样保留。
         if (bills.isEmpty() && moldFeeRows.isEmpty()) {
-            return null;
+            return export;
         }
 
+        // 同厂同区间尚未结清的草稿可以被刷新，它自己原来占用的行不算冲突。
+        FactoryBillSettlement target = settlementMapper.selectOne(new LambdaQueryWrapper<FactoryBillSettlement>()
+                .eq(FactoryBillSettlement::getFactoryId, factoryId)
+                .eq(FactoryBillSettlement::getFlag, 0)
+                .ne(FactoryBillSettlement::getStatus, FactoryBillSettlement.STATUS_PAID)
+                .eq(startDate != null, FactoryBillSettlement::getStartDate, startDate)
+                .isNull(startDate == null, FactoryBillSettlement::getStartDate)
+                .eq(endDate != null, FactoryBillSettlement::getEndDate, endDate)
+                .isNull(endDate == null, FactoryBillSettlement::getEndDate)
+                .orderByDesc(FactoryBillSettlement::getId)
+                .last("limit 1 for update"));
+        Long targetId = target == null ? null : target.getId().longValue();
+
+        // 账单/模具费只能落在一张有效结算单上。其他草稿或已结清单已经引用的，直接拒绝整次导出。
+        Set<Long> occupiedSettlementIds = new TreeSet<>();
+        List<Long> billIds = bills.stream()
+                .map(FactoryBillDto::getId)
+                .filter(Objects::nonNull)
+                .map(Integer::longValue)
+                .distinct()
+                .collect(Collectors.toList());
+        if (!billIds.isEmpty()) {
+            List<Long> ids = itemMapper.selectOtherActiveSettlementIdsByBillIds(billIds, targetId);
+            if (ids != null) {
+                occupiedSettlementIds.addAll(ids);
+            }
+        }
+        List<Long> moldFeeIds = moldFeeRows.stream()
+                .map(FactoryMoldFee::getId)
+                .filter(Objects::nonNull)
+                .map(Integer::longValue)
+                .distinct()
+                .collect(Collectors.toList());
+        if (!moldFeeIds.isEmpty()) {
+            List<Long> ids = itemMapper.selectOtherActiveSettlementIdsByMoldFeeIds(moldFeeIds, targetId);
+            if (ids != null) {
+                occupiedSettlementIds.addAll(ids);
+            }
+        }
+        if (!occupiedSettlementIds.isEmpty()) {
+            throw new BizException(buildOccupiedMessage(occupiedSettlementIds));
+        }
+
+        String factoryName = bills.stream()
+                .map(FactoryBillDto::getFactoryName)
+                .filter(this::hasText)
+                .findFirst()
+                .orElse(null);
+        if (!hasText(factoryName)) {
+            Factory factory = factoryService.getById(factoryId);
+            factoryName = factory != null && hasText(factory.getFactoryName()) ? factory.getFactoryName() : "成衣厂";
+        }
+        export.setSettlement(persistSnapshot(factoryId, factoryName, startDate, endDate, target, bills, moldFeeRows));
+        return export;
+    }
+
+    /** 把已经锁定并校验过的费用写成未结清快照；调用方必须处于同一事务。 */
+    private FactoryBillSettlement persistSnapshot(Integer factoryId,
+                                                  String factoryName,
+                                                  LocalDate startDate,
+                                                  LocalDate endDate,
+                                                  FactoryBillSettlement target,
+                                                  List<FactoryBillDto> bills,
+                                                  List<FactoryMoldFee> moldFeeRows) {
         BigDecimal totalAmount = BigDecimal.ZERO;
         int totalQuantity = 0;
         for (FactoryBillDto bill : bills) {
@@ -76,22 +161,8 @@ public class FactoryBillSettlementServiceImpl implements IFactoryBillSettlementS
             totalAmount = totalAmount.add(Objects.requireNonNullElse(moldFee.getFee(), BigDecimal.ZERO));
         }
 
-        // 同一工厂的结算单快照串行化：锁住成衣厂行，避免并发生成重复的未结清结算单；
-        // 同时配合下面的 FOR UPDATE，避免刷新与结清/作废交叉。
-        billMapper.lockFactoryForUpdate(factoryId);
-
-        // 同一区间还没结清的那条，直接把金额和明细刷新掉，免得每点一次导出就多一条
-        FactoryBillSettlement settlement = settlementMapper.selectOne(new LambdaQueryWrapper<FactoryBillSettlement>()
-                .eq(FactoryBillSettlement::getFactoryId, factoryId)
-                .eq(FactoryBillSettlement::getFlag, 0)
-                .ne(FactoryBillSettlement::getStatus, FactoryBillSettlement.STATUS_PAID)
-                .eq(startDate != null, FactoryBillSettlement::getStartDate, startDate)
-                .isNull(startDate == null, FactoryBillSettlement::getStartDate)
-                .eq(endDate != null, FactoryBillSettlement::getEndDate, endDate)
-                .isNull(endDate == null, FactoryBillSettlement::getEndDate)
-                .orderByDesc(FactoryBillSettlement::getId)
-                .last("limit 1 for update"));
-
+        // 同一区间还没结清的那条，直接把金额和明细刷新掉，免得每点一次导出就多一条。
+        FactoryBillSettlement settlement = target;
         boolean create = settlement == null;
         if (create) {
             settlement = new FactoryBillSettlement();
@@ -318,6 +389,24 @@ public class FactoryBillSettlementServiceImpl implements IFactoryBillSettlementS
                 .eq(FactoryBillSettlementItem::getSettlementId, id.longValue())
                 .eq(FactoryBillSettlementItem::getFlag, 0)
                 .orderByAsc(FactoryBillSettlementItem::getId));
+    }
+
+    /** 导出查询沿用 ISO 日期字符串；未传日期保持为空。 */
+    private String dateText(LocalDate date) {
+        return date == null ? null : date.toString();
+    }
+
+    /** 把占用本次费用的结算单编号列给用户，便于到「账单结算」页定位处理。 */
+    private String buildOccupiedMessage(Set<Long> occupiedSettlementIds) {
+        String numbers = occupiedSettlementIds.stream()
+                .limit(5)
+                .map(id -> "#" + id)
+                .collect(Collectors.joining("、"));
+        if (occupiedSettlementIds.size() > 5) {
+            numbers = numbers + " 等 " + occupiedSettlementIds.size() + " 张";
+        }
+        return "导出失败：本次待导出的账单或模具费已被其他未作废结算单占用（" + numbers
+                + "）。同一笔费用不能重复结算，请先到「账单结算」处理对应结算单后再导出";
     }
 
     /** 判断字符串去掉首尾空白后是否还有内容。 */
