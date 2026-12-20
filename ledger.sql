@@ -341,3 +341,33 @@ CREATE TABLE IF NOT EXISTS `sys_user` (
 -- 初始管理员账号：admin / admin123（首次登录后请及时修改）
 INSERT INTO `sys_user` (`username`, `password_hash`, `nickname`, `role`, `version`, `created_date`, `updated_date`, `flag`)
 VALUES ('admin', '$2a$10$B3bKyIXzN.QkV8npw.OAZ.X7ralWXyoxVObJzsUGOB8fMnFYiQ/Aq', '管理员', 'admin', 0, CURDATE(), CURDATE(), 0);
+
+-- 财务变更与后台登录只追加审计（同步 deploy/migrate-0.0.15-audit-log.sql）
+CREATE TABLE IF NOT EXISTS `sys_audit_log` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `request_id` varchar(64) NOT NULL,
+  `occurred_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `actor_type` varchar(20) NOT NULL,
+  `actor_id` varchar(64) DEFAULT NULL,
+  `actor_name` varchar(128) DEFAULT NULL,
+  `client_ip` varchar(64) DEFAULT NULL,
+  `http_method` varchar(10) NOT NULL,
+  `request_path` varchar(255) NOT NULL,
+  `action` varchar(160) NOT NULL,
+  `resource_type` varchar(40) DEFAULT NULL,
+  `resource_id` varchar(64) DEFAULT NULL,
+  `outcome` varchar(16) NOT NULL,
+  `result_status` int DEFAULT NULL,
+  `summary` varchar(512) DEFAULT NULL,
+  `payload_json` longtext,
+  `before_json` longtext,
+  `after_json` longtext,
+  `error_detail` varchar(1024) DEFAULT NULL,
+  `duration_ms` int DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_audit_time` (`occurred_at`),
+  KEY `idx_audit_actor` (`actor_type`,`actor_id`,`occurred_at`),
+  KEY `idx_audit_resource` (`resource_type`,`resource_id`),
+  KEY `idx_audit_request` (`request_id`),
+  KEY `idx_audit_outcome` (`outcome`,`occurred_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='财务变更与登录只追加审计日志';

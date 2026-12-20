@@ -20,6 +20,33 @@
       title="最近一次备份已经超过 36 小时"
       description="计划任务可能停了。在项目目录下运行 deploy/backup-mysql.sh 可以立刻补一份；如果一直不跑，建议检查 Windows 计划任务里的 LemonLedger 数据库备份。"
     />
+    <el-alert
+      v-else-if="data.latest && data.latestVerified"
+      class="backup-alert"
+      type="success"
+      show-icon
+      :closable="false"
+      title="最近备份已验证可恢复"
+      :description="`${data.latest.fileName} 已于 ${data.latest.verifiedAt} 在隔离临时库完整回放，并通过表数、核心表行数和金额汇总校验。`"
+    />
+    <el-alert
+      v-else-if="data.latest"
+      class="backup-alert"
+      type="info"
+      show-icon
+      :closable="false"
+      title="备份文件新鲜，但尚未验证可恢复"
+      :description="`${data.recoveryStateText}。请执行 bash deploy/backup-mysql.sh --verify-latest 做隔离恢复演练。`"
+    />
+    <el-alert
+      v-if="data.lastRestore && data.lastRestore.ok === 'false'"
+      class="backup-alert"
+      type="error"
+      show-icon
+      :closable="false"
+      title="最近一次恢复未成功"
+      :description="`${data.lastRestore.message || data.lastRestore.stage || '请检查恢复日志'}${data.lastRestore.preRestoreFile ? '；恢复前保护快照：' + data.lastRestore.preRestoreFile : ''}`"
+    />
 
     <div class="stat-grid">
       <div class="stat-card">
@@ -30,7 +57,7 @@
       <div class="stat-card">
         <span class="stat-label">备份文件</span>
         <strong class="stat-value">{{ formatNumber(data.total) }} 份</strong>
-        <span class="stat-sub">最多保留最近 14 份，超出自动删旧的</span>
+        <span class="stat-sub">日常备份保留 14 份；恢复前保护快照不计入、不自动清理</span>
       </div>
       <div class="stat-card">
         <span class="stat-label">占用空间</span>
@@ -38,9 +65,9 @@
         <span class="stat-sub">压缩后的 .sql.gz</span>
       </div>
       <div class="stat-card">
-        <span class="stat-label">备份内容</span>
-        <strong class="stat-value">整个 ledger 库</strong>
-        <span class="stat-sub">结构 + 数据 + 视图 + 触发器</span>
+        <span class="stat-label">最近备份可恢复性</span>
+        <strong class="stat-value">{{ data.latestVerified ? '已验证可恢复' : '尚未验证' }}</strong>
+        <span class="stat-sub">{{ data.lastVerified?.ok === 'true' ? `${data.lastVerified.fileName} · ${data.lastVerified.verifiedAt}` : '仅确认备份新鲜，不等于恢复演练通过' }}</span>
       </div>
     </div>
 
@@ -64,6 +91,14 @@
             </span>
           </template>
         </el-table-column>
+        <el-table-column label="可恢复性" min-width="220" align="center">
+          <template #default="scope">
+            <el-tag v-if="scope.row.verified" type="success" effect="light">已验证可恢复</el-tag>
+            <el-tag v-else-if="scope.row.verificationStatus === '恢复演练失败'" type="danger" effect="light">演练失败</el-tag>
+            <el-tag v-else type="info" effect="light">仅确认新鲜，未演练</el-tag>
+            <div v-if="scope.row.verifiedAt" class="verify-time">{{ scope.row.verifiedAt }}</div>
+          </template>
+        </el-table-column>
       </el-table>
     </div>
 
@@ -77,13 +112,20 @@
         </p>
       </div>
       <div class="backup-help__block">
-        <h3>要恢复某一天</h3>
-        <p>在项目目录执行下面这行（把文件名换成表格里的）：</p>
+        <h3>先确认备份真的能恢复</h3>
+        <p>只读演练会把归档恢复到隔离临时库，校验表数、关键表行数和有效账单金额后立即销毁临时库，<strong>不会改动正式账本</strong>。</p>
         <div class="backup-cmd">
-          <code>bash deploy/backup-mysql.sh --restore backups/{{ data.files[0]?.fileName || 'ledger-20260101-023000.sql.gz' }}</code>
+          <code>bash deploy/backup-mysql.sh --verify-latest</code>
+        </div>
+      </div>
+      <div class="backup-help__block">
+        <h3>要恢复某一天</h3>
+        <p>在项目目录执行下面这行（把文件名换成表格里的）。恢复必须带 <code>--confirm-restore</code> 显式确认：</p>
+        <div class="backup-cmd">
+          <code>bash deploy/backup-mysql.sh --restore backups/{{ data.files[0]?.fileName || 'ledger-20260101-023000.sql.gz' }} --confirm-restore</code>
           <el-button size="small" @click="copyRestoreCommand">复制</el-button>
         </div>
-        <p class="muted">恢复会覆盖当前库里的同名表，先在测试环境验证一遍更稳。</p>
+        <p class="muted">脚本先在隔离临时库验证候选归档，再自动保存并校验当前库的恢复前快照，最后才覆盖正式库；恢复失败会尝试自动回滚并记录结果。请选择业务低峰期执行。</p>
       </div>
     </div>
   </section>
@@ -102,6 +144,10 @@ const data = reactive({
   totalSizeText: '',
   latest: null,
   stale: false,
+  latestVerified: false,
+  recoveryStateText: '',
+  lastVerified: null,
+  lastRestore: null,
   loading: false
 })
 
@@ -122,6 +168,10 @@ async function fetchList() {
     data.totalSizeText = res.data?.totalSizeText || ''
     data.latest = res.data?.latest || null
     data.stale = Boolean(res.data?.stale)
+    data.latestVerified = Boolean(res.data?.latestVerified)
+    data.recoveryStateText = res.data?.recoveryStateText || ''
+    data.lastVerified = res.data?.lastVerified || null
+    data.lastRestore = res.data?.lastRestore || null
   } catch (error) {
     ElMessage.error('备份列表加载失败')
     console.error(error)
@@ -132,7 +182,7 @@ async function fetchList() {
 
 async function copyRestoreCommand() {
   const name = data.files[0]?.fileName || 'ledger-20260101-023000.sql.gz'
-  const command = `bash deploy/backup-mysql.sh --restore backups/${name}`
+  const command = `bash deploy/backup-mysql.sh --restore backups/${name} --confirm-restore`
   try {
     await navigator.clipboard.writeText(command)
     ElMessage.success('恢复命令已复制')
@@ -194,6 +244,13 @@ onMounted(fetchList)
 .backup-age.is-stale {
   color: #e0382a;
   font-weight: 600;
+}
+
+.verify-time {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--admin-text-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .backup-help {

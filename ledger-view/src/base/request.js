@@ -4,6 +4,23 @@ import { ElMessage } from 'element-plus'
 // 登录 token 的 localStorage 键名，与后端 sa-token.token-name 保持一致
 export const TOKEN_KEY = 'lemon-token'
 const USER_KEY = 'lemon-user'
+const DEVICE_KEY = 'lemon-device-id'
+
+// 生产终端没有后台登录态；为每个浏览器生成持久的随机终端标识，仅用于审计关联匿名操作。
+// 不采集硬件指纹，可在浏览器清除该 localStorage 项来重置。
+function getAuditDeviceId() {
+  try {
+    const cached = localStorage.getItem(DEVICE_KEY)
+    if (cached && /^[A-Za-z0-9_-]{8,64}$/.test(cached)) return cached
+    const generated = typeof crypto?.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `dev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 14)}`
+    localStorage.setItem(DEVICE_KEY, generated)
+    return generated
+  } catch {
+    return ''
+  }
+}
 
 // 实例只在模块加载时创建一次：原来写进 request() 里，每次请求都新建一个 axios 实例
 // 并重复注册两个拦截器，请求越多越慢，拦截器也会不停堆积。
@@ -17,6 +34,10 @@ const http = axios.create({
 // 请求拦截器
 http.interceptors.request.use(
   config => {
+    const deviceId = getAuditDeviceId()
+    if (deviceId) {
+      config.headers = { ...(config.headers || {}), 'X-Device-Id': deviceId }
+    }
     // 清理空查询参数，避免后端 Integer/Long 参数接收空字符串时报 400
     if (config.params && typeof config.params === 'object') {
       const cleanedParams = {}

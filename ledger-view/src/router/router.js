@@ -92,6 +92,14 @@ const routes = [
         }
       },
       {
+        path: 'audit',
+        component: () => import('../view/Admin/AdminComponent/Audit.vue'),
+        meta: {
+          title: '操作审计',
+          desc: '查看财务变更与后台登录的只追加审计轨迹。'
+        }
+      },
+      {
         path: 'backup',
         component: () => import('../view/Admin/AdminComponent/Backup.vue'),
         meta: {

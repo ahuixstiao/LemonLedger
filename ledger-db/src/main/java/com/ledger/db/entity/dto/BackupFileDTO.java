@@ -22,4 +22,13 @@ public class BackupFileDTO {
 
     /** 距今多少小时（向上取整），用来提示“多久没备份了” */
     private Long ageHours;
+
+    /** 是否由恢复脚本在隔离临时库回放并通过校验；仅文件新鲜不算已验证可恢复 */
+    private Boolean verified;
+
+    /** 恢复演练结论，例如：已验证可恢复 / 尚未验证（仅确认备份新鲜） */
+    private String verificationStatus;
+
+    /** 恢复演练时间，未验证为空 */
+    private String verifiedAt;
 }

@@ -1,0 +1,30 @@
+-- LemonLedger 0.0.15：财务写操作与后台登录审计（只追加）
+-- 上线前必须先执行 deploy/backup-mysql.sh；本迁移只新增表，不修改业务历史数据。
+CREATE TABLE IF NOT EXISTS `sys_audit_log` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '审计主键',
+  `request_id` varchar(64) NOT NULL COMMENT '请求关联ID',
+  `occurred_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '发生时间（应用服务器）',
+  `actor_type` varchar(20) NOT NULL COMMENT 'ADMIN/ANONYMOUS',
+  `actor_id` varchar(64) DEFAULT NULL COMMENT '操作人ID（匿名可空）',
+  `actor_name` varchar(128) DEFAULT NULL COMMENT '操作人显示名/匿名终端标识',
+  `client_ip` varchar(64) DEFAULT NULL COMMENT '来源IP',
+  `http_method` varchar(10) NOT NULL COMMENT 'HTTP方法',
+  `request_path` varchar(255) NOT NULL COMMENT '实际请求路径（不含查询串）',
+  `action` varchar(160) NOT NULL COMMENT '规范化动作标识',
+  `resource_type` varchar(40) DEFAULT NULL COMMENT '资源类型',
+  `resource_id` varchar(64) DEFAULT NULL COMMENT '资源ID',
+  `outcome` varchar(16) NOT NULL COMMENT 'SUCCESS/FAILURE',
+  `result_status` int DEFAULT NULL COMMENT '业务结果status',
+  `summary` varchar(512) DEFAULT NULL COMMENT '结果消息摘要（不含凭据）',
+  `payload_json` longtext COMMENT '脱敏请求参数JSON/文件元信息',
+  `before_json` longtext COMMENT '变更前数据库行JSON（可关联ID时）',
+  `after_json` longtext COMMENT '变更后数据库行JSON（可关联ID时）',
+  `error_detail` varchar(1024) DEFAULT NULL COMMENT '失败异常类型/脱敏摘要',
+  `duration_ms` int DEFAULT NULL COMMENT '处理耗时毫秒',
+  PRIMARY KEY (`id`),
+  KEY `idx_audit_time` (`occurred_at`),
+  KEY `idx_audit_actor` (`actor_type`,`actor_id`,`occurred_at`),
+  KEY `idx_audit_resource` (`resource_type`,`resource_id`),
+  KEY `idx_audit_request` (`request_id`),
+  KEY `idx_audit_outcome` (`outcome`,`occurred_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='财务变更与登录只追加审计日志';

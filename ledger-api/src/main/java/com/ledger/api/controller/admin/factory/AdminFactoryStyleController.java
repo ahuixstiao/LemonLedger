@@ -2,6 +2,7 @@ package com.ledger.api.controller.admin.factory;
 
 import com.ledger.common.result.Result;
 import com.ledger.db.entity.FactoryStyle;
+import com.ledger.db.impl.factory.ImageStorage;
 import com.ledger.db.service.factory.IFactoryStyleService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,9 +36,7 @@ import static org.springframework.util.StringUtils.hasText;
 public class AdminFactoryStyleController {
 
     private final IFactoryStyleService factoryStyleService;
-
-    @Value("${ledger.upload.image-base-dir:../lemonLedgerImages}")
-    private String imageBaseDir;
+    private final ImageStorage imageStorage;
 
     /**
      * 分页查询成衣厂款式
@@ -157,10 +156,8 @@ public class AdminFactoryStyleController {
         }
 
         String relativePath = uri.substring(prefixIndex + prefix.length());
-        Path basePath = Paths.get(imageBaseDir).toAbsolutePath().normalize();
-        Path targetPath = basePath.resolve(relativePath).normalize();
-
-        if (!targetPath.startsWith(basePath)) {
+        Path targetPath = imageStorage.resolveImageForRead(relativePath);
+        if (targetPath == null) {
             return ResponseEntity.notFound().build();
         }
 
@@ -170,13 +167,14 @@ public class AdminFactoryStyleController {
                 return ResponseEntity.notFound().build();
             }
 
-            MediaType mediaType = MediaTypeFactory
-                    .getMediaType(resource)
-                    .orElse(MediaType.APPLICATION_OCTET_STREAM);
+            MediaType mediaType = MediaType.parseMediaType(imageStorage.mediaTypeFor(targetPath));
 
             return ResponseEntity.ok()
                     .contentType(mediaType)
-                    .header(HttpHeaders.CACHE_CONTROL, "max-age=86400")
+                    .header(HttpHeaders.CACHE_CONTROL, "private, max-age=86400")
+                    .header("X-Content-Type-Options", "nosniff")
+                    .header("Content-Security-Policy", "default-src 'none'; sandbox")
+                    .header("Cross-Origin-Resource-Policy", "same-origin")
                     .body(resource);
         } catch (Exception exception) {
             return ResponseEntity.notFound().build();

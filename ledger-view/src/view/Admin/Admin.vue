@@ -83,6 +83,7 @@ import {
   Coin,
   DataAnalysis,
   DataBoard,
+  Document,
   Money,
   OfficeBuilding,
   Operation,
@@ -145,7 +146,8 @@ const menuGroups = [
   {
     title: '系统',
     items: [
-      { label: '数据库备份', path: '/admin/backup', icon: Coin }
+      { label: '数据库备份', path: '/admin/backup', icon: Coin },
+      { label: '操作审计', path: '/admin/audit', icon: Document }
     ]
   }
 ]

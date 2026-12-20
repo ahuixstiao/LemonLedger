@@ -141,7 +141,7 @@
     <input
       ref="moldFeeImageUploadInputRef"
       type="file"
-      accept="image/*"
+              accept=".jpg,.jpeg,.png,.gif,.bmp"
       class="hidden-upload-input"
       @change="handleMoldFeeImageUpload"
     >
@@ -405,8 +405,11 @@ const handleMoldFeeImageUpload = async event => {
     return
   }
 
-  if (!file.type.startsWith('image/')) {
-    ElMessage.error('仅支持上传图片文件')
+  const imageExtension = (file.name || '').toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] || ''
+  const allowedImageExtensions = ['jpg', 'jpeg', 'png', 'gif', 'bmp']
+  const allowedImageMimeTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/bmp', 'image/x-ms-bmp']
+  if (!allowedImageExtensions.includes(imageExtension) || (file.type && !allowedImageMimeTypes.includes(file.type))) {
+    ElMessage.error('仅支持 JPG、PNG、GIF、BMP 格式的图片')
     target.value = ''
     return
   }
