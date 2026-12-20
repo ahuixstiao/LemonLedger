@@ -25,6 +25,11 @@ spring:
         max-active: 20
         max-idle: 10
         min-idle: 2
+  # 图片上传：业务上限是单文件 50MB；总请求预留 2MB 给 multipart 边界与表单头。
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 52MB
 
 # 配置程序访问端口
 server:

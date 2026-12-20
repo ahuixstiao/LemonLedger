@@ -1,4 +1,5 @@
 import { request } from '../../base/request.js'
+import { UPLOAD_TIMEOUT_MS } from '../../base/upload.js'
 
 // 分页查询成衣厂模具费
 export function queryMoldFeeList(factoryId, startDate, endDate, status, currentPage, pageSize) {
@@ -48,6 +49,7 @@ export function uploadMoldFeeImage(id, formData) {
     url: `/admin/moldFee/${id}/image`,
     method: 'post',
     data: formData,
+    timeout: UPLOAD_TIMEOUT_MS,
     headers: {
       'Content-Type': 'multipart/form-data'
     }

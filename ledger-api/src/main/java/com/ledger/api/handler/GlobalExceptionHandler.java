@@ -19,6 +19,7 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import javax.validation.ConstraintViolation;
 import javax.validation.ConstraintViolationException;
@@ -142,6 +143,16 @@ public class GlobalExceptionHandler {
         releaseIdempotencyKey();
         log.warn("请求体解析失败: {}", exception.getMessage());
         return Result.fail("请求内容格式不正确，请检查提交的数据");
+    }
+
+    /**
+     * 上传文件超过 Spring multipart 限制：给用户明确的大小提示，不落到通用 500 文案。
+     */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public Result<Object> handleMaxUploadSizeExceeded(MaxUploadSizeExceededException exception) {
+        releaseIdempotencyKey();
+        log.warn("上传文件大小超过限制: {}", exception.getMessage());
+        return Result.fail("图片大小不能超过 50MB");
     }
 
     /**

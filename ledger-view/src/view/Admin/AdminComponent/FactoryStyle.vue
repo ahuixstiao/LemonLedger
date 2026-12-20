@@ -153,6 +153,7 @@ import { ElMessage } from 'element-plus'
 import { Plus, Search } from '@element-plus/icons-vue'
 import AdminPageHeader from '../AdminPageHeader.vue'
 import { useFilterAutoQuery } from '../../../base/autoQuery.js'
+import { getUploadErrorMessage, UPLOAD_MAX_SIZE_BYTES, UPLOAD_TOO_LARGE_MESSAGE } from '../../../base/upload.js'
 import { confirmDelete, formatDate, formatNumber } from '../adminShared.js'
 import { useDialogShortcuts } from '../../../base/dialogShortcuts.js'
 import { queryFactoryList } from '../../../network/index.js'
@@ -356,9 +357,8 @@ const handleStyleImageUpload = async event => {
     return
   }
 
-  const maxFileSize = 100 * 1024 * 1024
-  if (file.size > maxFileSize) {
-    ElMessage.error('图片大小不能超过 100MB')
+  if (file.size > UPLOAD_MAX_SIZE_BYTES) {
+    ElMessage.error(UPLOAD_TOO_LARGE_MESSAGE)
     target.value = ''
     return
   }
@@ -375,7 +375,7 @@ const handleStyleImageUpload = async event => {
       ElMessage.error(res.message || '上传失败')
     }
   } catch (error) {
-    ElMessage.error('上传失败，请稍后重试')
+    ElMessage.error(getUploadErrorMessage(error))
   } finally {
     data.uploadingStyleId = ''
     target.value = ''

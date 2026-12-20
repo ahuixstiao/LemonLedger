@@ -26,7 +26,7 @@ import java.util.stream.Stream;
 @Component
 public class ImageStorage {
 
-    private static final long MAX_IMAGE_SIZE = 100L * 1024 * 1024;
+    private static final long MAX_IMAGE_SIZE = 50L * 1024 * 1024;
 
     private static final String ACCESS_PREFIX = "/lemonLedgerImages/";
 
@@ -46,7 +46,7 @@ public class ImageStorage {
             throw new BizException("请先选择图片");
         }
         if (file.getSize() > MAX_IMAGE_SIZE) {
-            throw new BizException("图片大小不能超过100MB");
+            throw new BizException("图片大小不能超过 50MB");
         }
         String contentType = file.getContentType();
         if (StrUtil.isBlank(contentType) || !contentType.toLowerCase(Locale.ROOT).startsWith("image/")) {

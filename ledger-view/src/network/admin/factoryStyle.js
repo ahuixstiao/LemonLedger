@@ -1,4 +1,5 @@
 import { request } from '../../base/request.js'
+import { UPLOAD_TIMEOUT_MS } from '../../base/upload.js'
 
 // 分页查询成衣厂款式
 export function queryFactoryStyleList(factoryId, styleNumber, currentPage, pageSize, flag) {
@@ -59,6 +60,7 @@ export function uploadFactoryStyleImage(id, formData) {
     url: `/admin/factoryStyle/${id}/image`,
     method: 'post',
     data: formData,
+    timeout: UPLOAD_TIMEOUT_MS,
     headers: {
       'Content-Type': 'multipart/form-data'
     }

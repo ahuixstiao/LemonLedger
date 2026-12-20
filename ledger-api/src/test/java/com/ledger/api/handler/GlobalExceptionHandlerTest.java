@@ -5,6 +5,7 @@ import com.ledger.common.exception.BizException;
 import com.ledger.common.result.Result;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -51,5 +52,15 @@ class GlobalExceptionHandlerTest {
         assertEquals(500, result.getStatus());
         assertEquals(false, result.getMessage().contains("数据库连接池已耗尽"));
         assertNotNull(result.getMessage());
+    }
+
+    @Test
+    @DisplayName("上传超过大小限制：给出明确的 50MB 提示，不落到通用失败文案")
+    void maxUploadSizeExceeded_hasClearMessage() {
+        Result<Object> result = handler.handleMaxUploadSizeExceeded(
+                new MaxUploadSizeExceededException(50L * 1024 * 1024));
+
+        assertEquals(500, result.getStatus());
+        assertEquals("图片大小不能超过 50MB", result.getMessage());
     }
 }

@@ -206,6 +206,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useFilterAutoQuery } from '../../../base/autoQuery.js'
+import { getUploadErrorMessage, UPLOAD_MAX_SIZE_BYTES, UPLOAD_TOO_LARGE_MESSAGE } from '../../../base/upload.js'
 import AdminPageHeader from '../AdminPageHeader.vue'
 import { confirmDelete, formatDate, formatMoney } from '../adminShared.js'
 import { useDialogShortcuts } from '../../../base/dialogShortcuts.js'
@@ -410,9 +411,8 @@ const handleMoldFeeImageUpload = async event => {
     return
   }
 
-  const maxFileSize = 100 * 1024 * 1024
-  if (file.size > maxFileSize) {
-    ElMessage.error('图片大小不能超过 100MB')
+  if (file.size > UPLOAD_MAX_SIZE_BYTES) {
+    ElMessage.error(UPLOAD_TOO_LARGE_MESSAGE)
     target.value = ''
     return
   }
@@ -429,7 +429,7 @@ const handleMoldFeeImageUpload = async event => {
       ElMessage.error(res.message || '上传失败')
     }
   } catch (error) {
-    ElMessage.error('上传失败，请稍后重试')
+    ElMessage.error(getUploadErrorMessage(error))
   } finally {
     data.uploadingMoldFeeId = ''
     target.value = ''

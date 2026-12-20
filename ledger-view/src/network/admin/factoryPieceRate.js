@@ -1,4 +1,5 @@
 import { request } from '../../base/request.js'
+import { UPLOAD_TIMEOUT_MS } from '../../base/upload.js'
 
 // 按条件查询成衣厂计件单价列表
 export function queryFactoryPieceRateList(factoryId, styleNumber, categoryId, currentPage, pageSize, flag) {
@@ -61,6 +62,7 @@ export function uploadFactoryPieceRateImage(id, formData) {
     url: `/admin/factoryPieceRate/${id}/image`,
     method: 'post',
     data: formData,
+    timeout: UPLOAD_TIMEOUT_MS,
     headers: {
       'Content-Type': 'multipart/form-data'
     }
