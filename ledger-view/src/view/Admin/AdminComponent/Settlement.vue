@@ -119,7 +119,7 @@
     </div>
 
     <!-- 明细 -->
-    <el-dialog v-model="data.itemsVisible" title="结算单明细" width="820px" class="app-dialog app-dialog--scroll">
+    <el-dialog v-model="data.itemsVisible" title="结算单明细" width="1120px" class="app-dialog app-dialog--scroll">
       <div v-if="data.currentSettlement" class="items-summary">
         <span>{{ data.currentSettlement.factoryName }}</span>
         <span>{{ rangeText(data.currentSettlement) }}</span>
@@ -127,25 +127,25 @@
         <span class="money">{{ formatMoney(data.currentSettlement.totalAmount) }}</span>
       </div>
       <el-table :data="data.items" max-height="420" border size="small" class="items-desktop-table">
-        <el-table-column label="日期" width="116" align="center">
+        <el-table-column label="日期" min-width="128" align="center">
           <template #default="scope">
             <span class="item-date">{{ scope.row.itemDate || '–' }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="床号" prop="number" width="120" align="center" />
-        <el-table-column label="款式编号" prop="styleNumber" width="130" align="center" />
-        <el-table-column label="工作类型" prop="category" width="110" align="center" />
-        <el-table-column label="数量" width="100" align="center">
+        <el-table-column label="床号" prop="number" min-width="144" align="center" />
+        <el-table-column label="款式编号" prop="styleNumber" min-width="240" align="center" />
+        <el-table-column label="工作类型" prop="category" min-width="132" align="center" />
+        <el-table-column label="数量" min-width="116" align="center">
           <template #default="scope">
             <span class="num">{{ formatNumber(scope.row.quantity) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="单价" width="110" align="center">
+        <el-table-column label="单价" min-width="132" align="center">
           <template #default="scope">
             <span class="num">{{ priceText(scope.row.price) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="金额" align="center">
+        <el-table-column label="金额" min-width="144" align="center">
           <template #default="scope">
             <span class="money">{{ formatMoney(scope.row.amount) }}</span>
           </template>
@@ -154,28 +154,6 @@
           <span class="muted">这张结算单没有明细</span>
         </template>
       </el-table>
-      <div v-if="data.items.length" class="items-mobile-list">
-        <article
-          v-for="(item, index) in data.items"
-          :key="item.id || index"
-          class="item-mobile-card"
-          :class="{ 'is-mold': Number(item.feeType) === 1 }">
-          <div class="item-mobile-head">
-            <strong>{{ Number(item.feeType) === 1 ? (item.number || '模具费') : `床号 ${item.number || '–'}` }}</strong>
-            <span class="money">{{ formatMoney(item.amount) }}</span>
-          </div>
-          <div class="item-mobile-meta">
-            <span class="item-mobile-date">{{ item.itemDate || '–' }}</span>
-            <span v-if="item.category">{{ item.category }}</span>
-            <span v-if="item.styleNumber">款 {{ item.styleNumber }}</span>
-          </div>
-          <div v-if="Number(item.feeType) !== 1" class="item-mobile-calc">
-            <span>数量 <b>{{ formatNumber(item.quantity) }}</b> 件</span>
-            <span>单价 <b>{{ priceText(item.price) }}</b></span>
-          </div>
-        </article>
-      </div>
-      <span v-else class="muted items-mobile-empty">这张结算单没有明细</span>
     </el-dialog>
 
     <!-- 收付款：只追加流水，已付余额由后端从流水计算 -->
@@ -1024,94 +1002,6 @@ useFilterAutoQuery(() => [data.factoryId, data.status, data.startDate, data.endD
 .item-date {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-
-.items-mobile-list {
-  display: none;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.items-mobile-empty {
-  display: none;
-}
-
-.item-mobile-card {
-  padding: 10px 12px;
-  border: 1px solid #e4ebf5;
-  border-radius: 10px;
-  background: #fbfcff;
-}
-
-.item-mobile-card.is-mold {
-  border-color: #f3e6c9;
-  background: #fffcf6;
-}
-
-.item-mobile-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  color: var(--admin-text-primary);
-  font-size: 14px;
-}
-
-.item-mobile-head strong {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.item-mobile-head .money {
-  flex: 0 0 auto;
-  font-size: 15px;
-  font-variant-numeric: tabular-nums;
-}
-
-.item-mobile-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px 10px;
-  margin-top: 7px;
-  color: var(--admin-text-secondary);
-  font-size: 12.5px;
-  line-height: 1.55;
-}
-
-.item-mobile-date {
-  color: var(--admin-text-primary);
-  font-variant-numeric: tabular-nums;
-}
-
-.item-mobile-calc {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  margin-top: 6px;
-  color: var(--admin-text-secondary);
-  font-size: 12.5px;
-}
-
-.item-mobile-calc b {
-  color: var(--admin-text-primary);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-@media (max-width: 640px) {
-  .items-desktop-table {
-    display: none;
-  }
-
-  .items-mobile-list {
-    display: flex;
-  }
-
-  .items-mobile-empty {
-    display: block;
-    padding: 20px 0;
-    text-align: center;
-  }
 }
 
 .settle-amount {
