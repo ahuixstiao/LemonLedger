@@ -101,7 +101,7 @@
           </template>
         </el-table-column>
         <template #empty>
-          <span class="muted">还没有结算单，去「成衣厂账单」导出一次就会自动生成</span>
+          <span class="muted">{{ emptyText }}</span>
         </template>
       </el-table>
 
@@ -322,11 +322,14 @@ import { queryAdminFactoryList } from '../../../network/admin/factory.js'
 
 const router = useRouter()
 
+// 货款结算默认先看未结清账单；清空状态筛选可查看全部。
+const DEFAULT_STATUS = 0
+
 const data = reactive({
   loading: false,
   saving: false,
   factoryId: '',
-  status: '',
+  status: DEFAULT_STATUS,
   startDate: '',
   endDate: '',
   currentPage: 1,
@@ -389,6 +392,13 @@ function statusClass(status) {
   if (Number(status) === 1) return 'is-warning'
   return 'is-removed'
 }
+
+const emptyText = computed(() => {
+  const hasStatus = data.status !== '' && data.status !== null && data.status !== undefined
+  const hasFactory = data.factoryId !== '' && data.factoryId !== null && data.factoryId !== undefined
+  const filtered = hasStatus || hasFactory || Boolean(data.startDate || data.endDate)
+  return filtered ? '当前筛选条件下没有结算单，可调整或重置筛选条件' : '还没有结算单，去「成衣厂账单」导出一次就会自动生成'
+})
 
 function priceText(price) {
   if (price == null) return '–'
@@ -474,7 +484,7 @@ function handleSearch() {
 
 function handleReset() {
   data.factoryId = ''
-  data.status = ''
+  data.status = DEFAULT_STATUS
   data.startDate = ''
   data.endDate = ''
   data.currentPage = 1
