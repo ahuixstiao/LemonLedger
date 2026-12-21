@@ -119,6 +119,7 @@ public class FactoryBillDto implements Serializable {
 
 
 
-    /** 乐观锁版本号：列表查出后随编辑表单回传，用于并发校验 */
+    /** 乐观锁版本号：列表查出后随编辑表单回传，用于并发校验；不写入账单 Excel */
+    @ExcelIgnore
     private Integer version;
 }
