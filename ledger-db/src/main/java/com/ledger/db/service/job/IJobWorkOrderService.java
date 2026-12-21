@@ -47,12 +47,18 @@ public interface IJobWorkOrderService extends IService<JobWorkOrder> {
     /**
      * 保存工单
      */
-    Result<Object> saveWorkOrder(JobWorkOrder workOrder);
+    Result<Object> saveWorkOrder(JobWorkOrder workOrder, String billingAction, Integer linkedWorkOrderId);
 
     /**
      * 修改工单
      */
-    Result<Object> updateWorkOrder(JobWorkOrder workOrder);
+    Result<Object> updateWorkOrder(JobWorkOrder workOrder, String billingAction, Integer linkedWorkOrderId);
+
+    /**
+     * 查询同一成衣厂、床号、款式、工作类型、数量、倍数与计费项，且已经拥有有效自动账单的其他工单。
+     * 不按日期过滤，用于在补账或编辑前让用户明确选择共用账单还是独立计费。
+     */
+    Result<Object> queryBillingLinkCandidates(JobWorkOrder workOrder);
 
     /**
      * 删除工单

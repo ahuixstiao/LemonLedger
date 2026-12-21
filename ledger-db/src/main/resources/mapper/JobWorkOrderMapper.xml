@@ -64,6 +64,8 @@
         t.claimed_emboss,
         t.claimed_glue,
         t.piece_rate_id,
+        t.billing_parent_id,
+        t.billing_linked_count,
         fb.id as auto_bill_id,
         fb.bill as auto_bill_amount,
         fb.settlement_status as auto_bill_settlement_status,
@@ -85,6 +87,9 @@
             jwo.claimed_emboss,
             jwo.claimed_glue,
             jwo.piece_rate_id,
+            jwo.billing_parent_id,
+            (select count(*) from job_work_order linked
+             where linked.billing_parent_id = jwo.id and linked.flag = 0) as billing_linked_count,
             jwo.created_date,
             jwo.flag,
             jwo.version
@@ -93,7 +98,7 @@
             left join job_category jc on jwo.category_id = jc.id and jc.flag = 0
             <include refid="workOrderCondition"/>
         ) t
-        left join factory_bill fb on fb.work_order_id = t.id and fb.flag = 0
+        left join factory_bill fb on fb.work_order_id = coalesce(t.billing_parent_id, t.id) and fb.flag = 0
         order by t.created_date desc, t.factory_name collate utf8mb4_zh_0900_as_cs asc, t.number asc, t.id desc
     </select>
 

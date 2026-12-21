@@ -48,7 +48,12 @@ public class JobWorkOrderDTO implements Serializable {
     /** 所选工厂计件项ID；历史自由录入的工单为空 */
     private Integer pieceRateId;
 
-    /** 由该工单自动生成的工厂账单（仅用于列表展示，不参与工单编辑回写） */
+    /** 共用账单的主工单ID；为空表示未关联（独立或未补账） */
+    private Integer billingParentId;
+    /** 本工单为主账单时，关联到它共用账单的其他有效工单数量 */
+    private Integer billingLinkedCount;
+
+    /** 本工单自己的自动账单，或关联主工单的共用账单（仅用于列表展示，不参与编辑回写） */
     private Integer autoBillId;
     private BigDecimal autoBillAmount;
     private Integer autoBillSettlementStatus;

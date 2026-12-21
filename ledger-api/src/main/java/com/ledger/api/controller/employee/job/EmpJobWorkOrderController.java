@@ -73,17 +73,27 @@ public class EmpJobWorkOrderController {
      * 新增工单
      */
     @PostMapping
-    public Result<Object> saveWorkOrder(@RequestBody JobWorkOrder workOrder) {
-        return jobWorkOrderService.saveWorkOrder(workOrder);
+    public Result<Object> saveWorkOrder(@RequestBody JobWorkOrder workOrder,
+                                        @RequestParam(required = false) String billingAction,
+                                        @RequestParam(required = false) Integer linkedWorkOrderId) {
+        return jobWorkOrderService.saveWorkOrder(workOrder, billingAction, linkedWorkOrderId);
     }
 
     /**
      * 修改工单
      */
     @PutMapping("/{id}")
-    public Result<Object> updateWorkOrder(@PathVariable @NotNull Integer id, @RequestBody JobWorkOrder workOrder) {
+    public Result<Object> updateWorkOrder(@PathVariable @NotNull Integer id, @RequestBody JobWorkOrder workOrder,
+                                          @RequestParam(required = false) String billingAction,
+                                          @RequestParam(required = false) Integer linkedWorkOrderId) {
         workOrder.setId(id);
-        return jobWorkOrderService.updateWorkOrder(workOrder);
+        return jobWorkOrderService.updateWorkOrder(workOrder, billingAction, linkedWorkOrderId);
+    }
+
+    /** 保存前检查是否有相同工单已生成自动账单，供页面让用户选择共用或独立计费。 */
+    @PostMapping("/billing-candidates")
+    public Result<Object> queryBillingLinkCandidates(@RequestBody JobWorkOrder workOrder) {
+        return jobWorkOrderService.queryBillingLinkCandidates(workOrder);
     }
 
     /**

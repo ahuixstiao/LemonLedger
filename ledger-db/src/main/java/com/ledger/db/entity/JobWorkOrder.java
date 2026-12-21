@@ -77,4 +77,10 @@ public class JobWorkOrder extends ParentEntity {
      * 历史工单允许为空，仍按原来的自由录入工单处理。
      */
     private Integer pieceRateId;
+
+    /**
+     * 共用账单的主工单ID。为空表示本工单未映射，或自己就是自动账单的主工单；
+     * 非空表示本工单只做生产认领和款式展示，与主工单共用同一张工厂账单，不单独计费。
+     */
+    private Integer billingParentId;
 }

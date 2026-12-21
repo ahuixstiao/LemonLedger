@@ -58,20 +58,37 @@ export function queryWorkOrderList(
 }
 
 // 新增工单
-export function saveWorkOrder(workOrder, idempotencyKey = '') {
+export function saveWorkOrder(workOrder, idempotencyKey = '', billingOptions = {}) {
   return request({
     url: '/emp/workOrder',
     method: 'post',
     data: workOrder,
+    params: {
+      billingAction: billingOptions.billingAction,
+      linkedWorkOrderId: billingOptions.linkedWorkOrderId
+    },
     idempotencyKey
   })
 }
 
 // 修改工单
-export function updateWorkOrder(workOrder) {
+export function updateWorkOrder(workOrder, billingOptions = {}) {
   return request({
     url: '/emp/workOrder/' + workOrder.id,
     method: 'put',
+    data: workOrder,
+    params: {
+      billingAction: billingOptions.billingAction,
+      linkedWorkOrderId: billingOptions.linkedWorkOrderId
+    }
+  })
+}
+
+// 保存前查找相同工单已有的自动账单，供用户选择共用已有账单或独立计费
+export function queryWorkOrderBillingCandidates(workOrder) {
+  return request({
+    url: '/emp/workOrder/billing-candidates',
+    method: 'post',
     data: workOrder
   })
 }
