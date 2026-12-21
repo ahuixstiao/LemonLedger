@@ -37,6 +37,7 @@
           @update:currentPage="val => (data.currentPage = val)"
           @update:pageSize="val => (data.pageSize = val)"
           @query="queryJobListByEmployeeIdAndDateHandle"
+          @sort-change="handleJobSortChange"
           @edit="showUpdateJobInfoDialog"
           @delete="deleteJobInfoByIdHandler"
         />
@@ -175,6 +176,8 @@ const data = reactive({
   total: 0,
   currentPage: 1,
   pageSize: 10,
+  sortField: '',
+  sortOrder: '',
   sampleDialogVisible: false,
   sampleStyleNumber: '',
   sampleTableData: [],
@@ -290,7 +293,9 @@ const queryJobListByEmployeeIdAndDateHandle = async () => {
     data.number,
     data.categoryId,
     data.currentPage,
-    data.pageSize
+    data.pageSize,
+    data.sortField,
+    data.sortOrder
   )
   if (res.status === 200) {
     data.tableData = res.data.records
@@ -299,6 +304,23 @@ const queryJobListByEmployeeIdAndDateHandle = async () => {
     data.tableData = []
     ElMessage.error(res.message)
   }
+}
+
+/**
+ * 数量排序由后端在分页前按整数完成，避免只排当前页或按千分位文本比较。
+ * 其他列的本地排序保持原样；若从数量排序切回其他列，恢复后端默认顺序。
+ */
+const handleJobSortChange = ({ prop, order }) => {
+  if (prop !== 'quantity') {
+    if (!data.sortOrder) return
+    data.sortField = ''
+    data.sortOrder = ''
+  } else {
+    data.sortField = order ? 'quantity' : ''
+    data.sortOrder = order === 'ascending' ? 'asc' : order === 'descending' ? 'desc' : ''
+  }
+  data.currentPage = 1
+  queryJobListByEmployeeIdAndDateHandle()
 }
 
 const salaryInquiryHandle = async payload => {

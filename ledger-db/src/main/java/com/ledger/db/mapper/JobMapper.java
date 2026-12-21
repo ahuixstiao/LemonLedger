@@ -32,6 +32,8 @@ public interface JobMapper extends BaseMapper<Job> {
      * @param factoryId   指定工厂
      * @param number      指定床号
      * @param categoryId  指定工作类型
+     * @param sortField   排序字段（仅支持 quantity）
+     * @param sortOrder   排序方向 asc / desc
      * @return 以分页后的方式返回工作信息列表
      */
     Page<JobDTO> selectJobListByCondition(
@@ -42,7 +44,9 @@ public interface JobMapper extends BaseMapper<Job> {
             @Param("factoryId") Integer factoryId,
             @Param("number") String number,
             @Param("categoryId") Integer categoryId,
-            @Param("flag") Integer flag);
+            @Param("flag") Integer flag,
+            @Param("sortField") String sortField,
+            @Param("sortOrder") String sortOrder);
 
 
     /**

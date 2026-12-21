@@ -69,6 +69,8 @@ public class JobServiceImpl extends LedgerServiceImpl<JobMapper, Job> implements
      * @param currentPage 当前页
      * @param pageSize    每页条数
      * @param flag        删除状态 0否 1是
+     * @param sortField   排序字段（仅支持 quantity）
+     * @param sortOrder   排序方向 asc / desc
      * @return result
      */
     @Override
@@ -76,7 +78,8 @@ public class JobServiceImpl extends LedgerServiceImpl<JobMapper, Job> implements
     public Result<Object> queryJobListByEmployeeIDAndDate(
             Integer employeeId, String startDate, String endDate,
             Integer factoryId, String number, Integer categoryId,
-            Integer currentPage, Integer pageSize, Integer flag) {
+            Integer currentPage, Integer pageSize, Integer flag,
+            String sortField, String sortOrder) {
 
         //根据员工ID查询员工工作信息 假如传入时间为空则查询当天
         if (StrUtil.isBlank(startDate)) {
@@ -92,11 +95,21 @@ public class JobServiceImpl extends LedgerServiceImpl<JobMapper, Job> implements
         // 构建分页查询对象
         Page<JobDTO> page = new Page<>(currentPage, pageSize);
 
+        // 排序字段与方向都使用白名单归一化，非法值回退到原来的默认排序。
+        String normalizedField = "quantity".equalsIgnoreCase(sortField == null ? null : sortField.trim())
+                ? "quantity" : null;
+        String normalizedOrder = "asc".equalsIgnoreCase(sortOrder == null ? null : sortOrder.trim()) ? "asc"
+                : "desc".equalsIgnoreCase(sortOrder == null ? null : sortOrder.trim()) ? "desc" : null;
+        if (normalizedField == null || normalizedOrder == null) {
+            normalizedField = null;
+            normalizedOrder = null;
+        }
+
         // 查询
         page = jobMapper.selectJobListByCondition(page,
                 employeeId, startDate, endDate,
                 factoryId, number, categoryId,
-                flag);
+                flag, normalizedField, normalizedOrder);
 
         // 返回结果
         return Result.ok(page);

@@ -47,6 +47,7 @@
         fit
         highlight-current-row
         :empty-text="emptyText"
+        @sort-change="$emit('sort-change', $event)"
       >
       <el-table-column prop="name" label="员工" align="center" min-width="150" sortable show-overflow-tooltip>
         <template #default="scope">
@@ -64,7 +65,7 @@
           <CategoryTag :name="scope.row.category" :id="scope.row.categoryId" />
         </template>
       </el-table-column>
-      <el-table-column prop="quantity" label="数量" align="center" min-width="80">
+      <el-table-column prop="quantity" label="数量" align="center" min-width="80" sortable="custom">
         <template #default="scope">
           <span class="num">{{ formatNumber(scope.row.quantity) }}</span>
         </template>
@@ -127,7 +128,7 @@ const props = defineProps({
   emptyText: { type: String, default: "还没有记录" }
 })
 
-defineEmits(['edit', 'delete', 'query', 'update:currentPage', 'update:pageSize'])
+defineEmits(['edit', 'delete', 'query', 'sort-change', 'update:currentPage', 'update:pageSize'])
 
 const avatarText = name => (name ? String(name).slice(0, 1) : '?')
 

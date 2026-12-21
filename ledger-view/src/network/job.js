@@ -47,7 +47,9 @@ export function queryJobListByEmployeeIdAndDate(
   number,
   categoryId,
   currentPage,
-  pageSize
+  pageSize,
+  sortField = '',
+  sortOrder = ''
 ) {
   return request({
     url: '/emp/job/list/' + employeeId,
@@ -58,7 +60,9 @@ export function queryJobListByEmployeeIdAndDate(
       number,
       categoryId,
       currentPage,
-      pageSize
+      pageSize,
+      sortField,
+      sortOrder
     }
   })
 }

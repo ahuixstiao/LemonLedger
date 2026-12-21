@@ -67,8 +67,19 @@
                 </otherwise>
             </choose>
         </where>
-        <!-- 按日期和员工名称排序 -->
-        order by job.created_date asc, emp.name collate utf8mb4_zh_0900_as_cs asc, job.id asc
+        <!-- 数量按整数数值排序（不是格式化后的字符串），在分页前执行；同数量保持稳定次序。
+             排序字段和方向已在服务层按白名单归一化。未指定数量排序时保持原默认排序。 -->
+        <choose>
+            <when test="sortField == 'quantity' and sortOrder == 'asc'">
+                order by job.quantity asc, job.created_date asc, emp.name collate utf8mb4_zh_0900_as_cs asc, job.id asc
+            </when>
+            <when test="sortField == 'quantity' and sortOrder == 'desc'">
+                order by job.quantity desc, job.created_date asc, emp.name collate utf8mb4_zh_0900_as_cs asc, job.id asc
+            </when>
+            <otherwise>
+                order by job.created_date asc, emp.name collate utf8mb4_zh_0900_as_cs asc, job.id asc
+            </otherwise>
+        </choose>
     </select>
 
 

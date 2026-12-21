@@ -40,6 +40,8 @@ public class EmpJobController {
      * @param categoryId  指定工作类型
      * @param currentPage 当前页
      * @param pageSize    每页条数
+     * @param sortField   排序字段，目前只支持 quantity（工单数量）
+     * @param sortOrder   排序方向 asc / desc，其他值回退默认排序
      * @return result
      */
     // localhost:8080/job/list/1?startDate=2025-10-01&endDate=2025-10-06
@@ -53,7 +55,9 @@ public class EmpJobController {
             @RequestParam(required = false) String categoryId,
             @RequestParam(required = false, defaultValue = "1") String currentPage,
             @RequestParam(required = false, defaultValue = "5") String pageSize,
-            @RequestParam(required = false, defaultValue = "0") String flag
+            @RequestParam(required = false, defaultValue = "0") String flag,
+            @RequestParam(required = false) String sortField,
+            @RequestParam(required = false) String sortOrder
     ) {
         Integer parsedFactoryId = parseIntegerParam(factoryId);
         Integer parsedCategoryId = parseIntegerParam(categoryId);
@@ -64,7 +68,8 @@ public class EmpJobController {
         return jobService.queryJobListByEmployeeIDAndDate(
                 employeeId, startDate, endDate,
                 parsedFactoryId, number, parsedCategoryId,
-                parsedCurrentPage, parsedPageSize, parsedFlag);
+                parsedCurrentPage, parsedPageSize, parsedFlag,
+                sortField, sortOrder);
     }
 
     /**
