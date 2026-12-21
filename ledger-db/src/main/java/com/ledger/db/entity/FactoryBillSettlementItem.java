@@ -50,4 +50,8 @@ public class FactoryBillSettlementItem extends ParentEntity {
     /** 开模日期快照（feeType=1 时） */
     @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
     private LocalDate moldDate;
+
+    /** 费用日期快照：计件账单取账单日期，模具费取开模日期；用于明细按日期、床号展示 */
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
+    private LocalDate itemDate;
 }

@@ -20,6 +20,7 @@ import com.ledger.db.service.factory.IFactoryBillService;
 import com.ledger.db.service.factory.IFactoryService;
 import com.ledger.db.service.factory.IFactoryMoldFeeService;
 import com.ledger.db.service.settlement.IFactoryBillSettlementService;
+import com.ledger.db.util.SettlementItemDisplayOrder;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -207,6 +208,7 @@ public class FactoryBillSettlementServiceImpl implements IFactoryBillSettlementS
             item.setPrice(bill.getPrice());
             item.setAmount(bill.getBill());
             item.setFeeType(FEE_TYPE_BILL);
+            item.setItemDate(bill.getCreatedDate());
             item.setFlag(0);
             item.setCreatedDate(LocalDate.now());
             itemMapper.insert(item);
@@ -226,6 +228,7 @@ public class FactoryBillSettlementServiceImpl implements IFactoryBillSettlementS
             item.setFeeType(FEE_TYPE_MOLD);
             item.setMoldFeeId(moldFee.getId().longValue());
             item.setMoldDate(moldFee.getMoldDate());
+            item.setItemDate(moldFee.getMoldDate());
             item.setFlag(0);
             item.setCreatedDate(LocalDate.now());
             itemMapper.insert(item);
@@ -253,7 +256,7 @@ public class FactoryBillSettlementServiceImpl implements IFactoryBillSettlementS
         return Result.ok(settlementMapper.selectPage(page, wrapper));
     }
 
-    /** 查询某张结算单下的明细：床号、款式、工种、数量与金额。 */
+    /** 查询某张结算单下的明细：费用日期、床号、款式、工种、数量与金额，按日期、床号升序。 */
     @Override
     public Result<Object> querySettlementItems(Integer id) {
         if (id == null) {
@@ -261,8 +264,8 @@ public class FactoryBillSettlementServiceImpl implements IFactoryBillSettlementS
         }
         List<FactoryBillSettlementItem> items = itemMapper.selectList(new LambdaQueryWrapper<FactoryBillSettlementItem>()
                 .eq(FactoryBillSettlementItem::getSettlementId, id.longValue())
-                .eq(FactoryBillSettlementItem::getFlag, 0)
-                .orderByAsc(FactoryBillSettlementItem::getId));
+                .eq(FactoryBillSettlementItem::getFlag, 0));
+        items.sort(SettlementItemDisplayOrder.COMPARATOR);
         return Result.ok(items);
     }
 

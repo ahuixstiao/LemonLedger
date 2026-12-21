@@ -22,6 +22,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -145,10 +146,31 @@ class FactoryBillSettlementServiceImplTest {
         List<FactoryBillSettlementItem> items = inserted.getAllValues();
         assertEquals(0, items.get(0).getFeeType());
         assertEquals(11L, items.get(0).getBillId());
+        assertEquals(LocalDate.of(2026, 12, 5), items.get(0).getItemDate());
         assertEquals(0, new BigDecimal("100.00").compareTo(items.get(0).getAmount()));
         assertEquals(1, items.get(1).getFeeType());
         assertEquals(22L, items.get(1).getMoldFeeId());
+        assertEquals(LocalDate.of(2026, 12, 10), items.get(1).getItemDate());
         assertEquals(0, new BigDecimal("20.00").compareTo(items.get(1).getAmount()));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void shouldReturnSettlementItemsOrderedByItemDateThenNaturalBedNumber() {
+        FactoryBillSettlementItem later = item(1, LocalDate.of(2026, 12, 12), 0, "3");
+        FactoryBillSettlementItem earlierBed10 = item(2, LocalDate.of(2026, 12, 10), 0, "10");
+        FactoryBillSettlementItem earlierBed2 = item(3, LocalDate.of(2026, 12, 10), 0, "2");
+        FactoryBillSettlementItem earlierBed10Range = item(4, LocalDate.of(2026, 12, 10), 0, "10、12");
+        FactoryBillSettlementItem earlierMold = item(5, LocalDate.of(2026, 12, 10), 1, FactoryMoldFee.ROW_LABEL);
+        FactoryBillSettlementItem earlierBed100 = item(6, LocalDate.of(2026, 12, 10), 0, "100");
+        when(itemMapper.selectList(any())).thenReturn(new ArrayList<>(List.of(
+                later, earlierBed100, earlierMold, earlierBed10, earlierBed2, earlierBed10Range)));
+
+        List<FactoryBillSettlementItem> ordered = (List<FactoryBillSettlementItem>) service
+                .querySettlementItems(7).getData();
+
+        assertEquals(List.of(3, 2, 4, 6, 5, 1), ordered.stream().map(FactoryBillSettlementItem::getId).toList());
+        assertEquals(LocalDate.of(2026, 12, 10), ordered.get(0).getItemDate());
     }
 
     @Test
@@ -180,7 +202,17 @@ class FactoryBillSettlementServiceImplTest {
         dto.setQuantity(quantity);
         dto.setPrice(new BigDecimal("10.00"));
         dto.setBill(new BigDecimal(amount));
+        dto.setCreatedDate(LocalDate.of(2026, 12, 5));
         return dto;
+    }
+
+    private FactoryBillSettlementItem item(int id, LocalDate itemDate, int feeType, String number) {
+        FactoryBillSettlementItem item = new FactoryBillSettlementItem();
+        item.setId(id);
+        item.setItemDate(itemDate);
+        item.setFeeType(feeType);
+        item.setNumber(number);
+        return item;
     }
 
     private FactoryMoldFee mold(int id, String fee) {
