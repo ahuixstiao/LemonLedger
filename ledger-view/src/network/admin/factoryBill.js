@@ -53,16 +53,16 @@ export function statisticalFactoryBill(factoryId, startDate, endDate) {
   })
 }
 
-// 导出成衣厂账单
-export function exportFactoryBillExcel(factoryId, startDate, endDate, sortConfigList = []) {
+// 统计未结账单并生成/刷新结算单；不再直接导出 Excel。
+// 需要 Excel 时由货款结算按结算单快照导出。
+export function generateFactoryBillSettlement(factoryId, startDate, endDate, sortConfigList = []) {
   const dateParams = normalizeDateRangeParams(startDate, endDate)
   const sortFields = sortConfigList.map(item => item.field).join(',')
   const sortOrders = sortConfigList.map(item => item.order).join(',')
 
   return request({
-    url: '/admin/factoryBill/excel/' + factoryId,
-    method: 'get',
-    responseType: 'blob',
+    url: '/admin/factoryBill/settlement/' + factoryId,
+    method: 'post',
     params: {
       ...dateParams,
       sortFields,

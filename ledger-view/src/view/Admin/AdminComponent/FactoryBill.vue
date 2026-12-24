@@ -17,7 +17,7 @@
       <template #actions>
         <el-button @click="data.billVisible = true">
           <el-icon><TrendCharts /></el-icon>
-          账单统计
+          生成结算
         </el-button>
         <el-button type="primary" title="Alt + A" @click="openCreateBillDialog">
           <el-icon><Plus /></el-icon>
@@ -247,8 +247,8 @@
       </template>
     </el-dialog>
 
-    <!-- 账单统计弹窗 -->
-    <el-dialog v-model="data.billVisible" title="账单统计与导出" width="520px">
+    <!-- 结算统计弹窗 -->
+    <el-dialog v-model="data.billVisible" title="结算统计" width="520px">
       <el-form
         ref="statisticalBillFormRef"
         label-position="top"
@@ -313,8 +313,14 @@
         </el-form-item>
 
         <el-form-item>
-          <el-button type="primary" class="stat-submit" @click="statisticalBillForm(statisticalBillFormRef)">
-            计算并导出账单
+          <el-button
+            type="primary"
+            class="stat-submit"
+            :loading="data.statGenerating"
+            :disabled="data.statGenerating"
+            @click="statisticalBillForm(statisticalBillFormRef)"
+          >
+            计算并生成结算单
           </el-button>
         </el-form-item>
 
@@ -342,7 +348,7 @@ import { queryFactoryList } from '../../../network/index.js'
 import {
   deleteFactoryBillInfo,
   editFactoryBillInfo,
-  exportFactoryBillExcel,
+  generateFactoryBillSettlement,
   queryFactoryBillList,
   queryJobCategoryList,
   queryFactoryPieceRateStyleNumberList,
@@ -363,6 +369,7 @@ const defaultDateRange = recentDateRange(30)
 
 const data = reactive({
   billVisible: false,
+  statGenerating: false,
   tableData: [],
   factoryList: [],
   styleNumberList: [],
@@ -472,90 +479,47 @@ const onSizeChange = () => {
   fetchFactoryBillList()
 }
 
-// 统计并导出账单
-const statisticalAndExportFactoryBillHandle = async () => {
-  const { data: res } = await statisticalFactoryBill(
-    statisticalBillRef.factoryId,
-    statisticalBillRef.startDate,
-    statisticalBillRef.endDate
-  )
-  if (res.status === 200) {
-    billTotal.value = res.data.bill
-    await exportFactoryBillExcelHandle()
-  } else {
-    billTotal.value = 0
-    ElMessage.error(res.message)
-  }
-}
-
-// 导出账单 Excel
-const exportFactoryBillExcelHandle = async () => {
+// 计算区间内未结账单并生成/刷新结算单。这里不下载文件，Excel 统一到货款结算按快照导出。
+const statisticalAndGenerateSettlementHandle = async () => {
+  if (data.statGenerating) return
   const sortConfigList = (statisticalBillRef.sortFields || []).map(field => ({
     field,
     order: statisticalBillRef.sortOrderMap?.[field] || 'asc'
   }))
 
-  let res
+  data.statGenerating = true
   try {
-    res = await exportFactoryBillExcel(
+    const { data: statRes } = await statisticalFactoryBill(
+      statisticalBillRef.factoryId,
+      statisticalBillRef.startDate,
+      statisticalBillRef.endDate
+    )
+    if (statRes.status !== 200) {
+      billTotal.value = 0
+      ElMessage.error(statRes.message || '计算账单金额失败')
+      return
+    }
+    billTotal.value = statRes.data?.bill || 0
+
+    const { data: res } = await generateFactoryBillSettlement(
       statisticalBillRef.factoryId,
       statisticalBillRef.startDate,
       statisticalBillRef.endDate,
       sortConfigList
     )
-  } catch (error) {
-    // 拦截器已经把后端给的提示弹出来了（例如「这个区间已经全部结清」），这里安静退出
-    if (!error?.__handled) {
-      ElMessage.error(error?.message || '导出失败')
-    }
-    return
-  }
-
-  // 后端用 409 + JSON 说明「这个区间没东西可导」时不能再按文件保存
-  const contentType = res.headers?.['content-type'] || res.headers?.['Content-Type'] || ''
-  if (contentType.includes('application/json')) {
-    const text = await new Response(res.data).text()
-    let message = '导出失败'
-    try {
-      message = JSON.parse(text).message || message
-    } catch (error) {
-      // 不是合法 JSON 就沿用默认提示
-    }
-    ElMessage.error(message)
-    return
-  }
-
-  // 文件名优先用响应头里的 filename*（RFC 5987，带成衣厂名称）；
-  // 拿不到响应头时按当前选中的成衣厂自己拼一个，避免又退回成“成衣厂账单.xlsx”
-  const selectedFactory = data.factoryList.find(item => String(item.id) === String(statisticalBillRef.factoryId))
-  let fileName = `${selectedFactory?.factoryName || '成衣厂'}成衣厂账单.xlsx`
-  const contentDisposition = res.headers?.['content-disposition'] || res.headers?.['Content-Disposition']
-  if (contentDisposition) {
-    const fileNameStarMatch = contentDisposition.match(/filename\*=UTF-8''([^;\n]*)/i)
-    if (fileNameStarMatch && fileNameStarMatch[1]) {
-      fileName = decodeURIComponent(fileNameStarMatch[1].replace(/"/g, ''))
+    if (res.status === 200) {
+      ElMessage.success(res.message || '结算单已生成')
+      data.billVisible = false
     } else {
-      const fileNameMatch = contentDisposition.match(/filename=([^;\n]*)/i)
-      if (fileNameMatch && fileNameMatch[1]) {
-        fileName = decodeURIComponent(fileNameMatch[1].replace(/['"]/g, ''))
-      }
+      ElMessage.error(res.message || '生成结算单失败')
     }
+  } catch (error) {
+    if (!error?.__handled) {
+      ElMessage.error(error?.message || '生成结算单失败')
+    }
+  } finally {
+    data.statGenerating = false
   }
-
-  const blob = new Blob([res.data], {
-    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-  })
-
-  const url = window.URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = fileName
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
-  window.URL.revokeObjectURL(url)
-
-  ElMessage.success('下载成功')
 }
 
 /**
@@ -662,7 +626,7 @@ const statisticalBillForm = async formEl => {
   if (!formEl) return
   await formEl.validate(valid => {
     if (valid) {
-      statisticalAndExportFactoryBillHandle()
+      statisticalAndGenerateSettlementHandle()
     }
   })
 }

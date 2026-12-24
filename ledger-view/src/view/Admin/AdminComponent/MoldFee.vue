@@ -2,7 +2,7 @@
   <div class="admin-page">
     <AdminPageHeader
       title="模具费用"
-      desc="按成衣厂记录每次开模的花费，结算和导出账单时自动带上；开了模没做货也要向厂方收。"
+      desc="按成衣厂记录每次开模的花费，生成结算时自动带上；开了模没做货也要向厂方收。"
       :count="data.total"
       count-label="笔模具费"
     >

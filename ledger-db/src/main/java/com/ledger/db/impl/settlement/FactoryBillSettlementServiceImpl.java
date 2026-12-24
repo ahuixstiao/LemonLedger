@@ -61,10 +61,10 @@ public class FactoryBillSettlementServiceImpl implements IFactoryBillSettlementS
     private final IFactoryService factoryService;
 
     /**
-     * 导出时在同一事务内读取费用、校验跨结算单占用并生成/刷新快照。
+     * 计算并生成结算单时，在同一事务内读取费用、校验跨结算单占用并生成/刷新快照。
      *
-     * <p>锁住成衣厂行后，所有导出都按工厂串行；读取账单、读取模具费、检查其它结算单占用、
-     * 写入快照在同一个事务中，任一步失败都不会留下半套快照，也不会把未落快照的数据当成功导出。</p>
+     * <p>锁住成衣厂行后，所有生成结算都按工厂串行；读取账单、读取模具费、检查其它结算单占用、
+     * 写入快照在同一个事务中，任一步失败都不会留下半套快照，也不会把未落快照的数据当成功生成。</p>
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -76,7 +76,7 @@ public class FactoryBillSettlementServiceImpl implements IFactoryBillSettlementS
         if (factoryId == null) {
             throw new BizException("工厂ID不能为空");
         }
-        // 锁必须早于任何读取：后到的事务要等前一笔导出提交，再读取最新未结费用与占用关系。
+        // 锁必须早于任何读取：后到的事务要等前一笔生成结算提交，再读取最新未结费用与占用关系。
         billMapper.lockFactoryForUpdate(factoryId);
         List<FactoryBillDto> queriedBills = billService.exportFactoryBillExcelByCondition(
                 factoryId, dateText(startDate), dateText(endDate), sortFields, sortOrders);
@@ -88,7 +88,7 @@ public class FactoryBillSettlementServiceImpl implements IFactoryBillSettlementS
         export.setBills(bills);
         export.setMoldFees(moldFeeRows);
 
-        // 这一批什么都没导出来（区间内账单都已结清 / 都被删掉）：不建 0 元结算单，
+        // 这一批没有可生成的费用（区间内账单都已结清 / 都被删掉）：不建 0 元结算单，
         // 也不要拿空数据把已有未结清单刷成 0，原样保留。
         if (bills.isEmpty() && moldFeeRows.isEmpty()) {
             return export;
@@ -108,7 +108,7 @@ public class FactoryBillSettlementServiceImpl implements IFactoryBillSettlementS
                 .last("limit 1 for update"));
         Long targetId = target == null ? null : target.getId().longValue();
 
-        // 账单/模具费只能落在一张有效结算单上。其他草稿或已结清单已经引用的，直接拒绝整次导出。
+        // 账单/模具费只能落在一张有效结算单上。其他草稿或已结清单已经引用的，直接拒绝整次生成。
         Set<Long> occupiedSettlementIds = new TreeSet<>();
         List<Long> billIds = bills.stream()
                 .map(FactoryBillDto::getId)
@@ -169,7 +169,7 @@ public class FactoryBillSettlementServiceImpl implements IFactoryBillSettlementS
             totalAmount = totalAmount.add(Objects.requireNonNullElse(moldFee.getFee(), BigDecimal.ZERO));
         }
 
-        // 同一区间还没结清的那条，直接把金额和明细刷新掉，免得每点一次导出就多一条。
+        // 同一区间还没结清的那条，直接把金额和明细刷新掉，免得每点一次生成结算就多一条。
         FactoryBillSettlement settlement = target;
         boolean create = settlement == null;
         if (create) {
@@ -525,7 +525,7 @@ public class FactoryBillSettlementServiceImpl implements IFactoryBillSettlementS
             throw new BizException("该结算单尚有已付金额，不能直接作废；请先逐笔反结算并填写原因，余额归零后再作废");
         }
         List<Integer> billIds = queryBillIds(id);
-        // 作废后模具费回到未结算，重新导出时会再次带上
+        // 作废后模具费回到未结算，下次生成结算时会再次带上
         moldFeeService.markPaidByIds(queryMoldFeeIds(id), FactoryMoldFee.STATUS_UNPAID);
         // @TableLogic 的逻辑删除字段不会被 updateById 写进 SET，必须走 deleteById 才会真正置 flag=1
         settlementMapper.deleteById(id);
@@ -615,8 +615,8 @@ public class FactoryBillSettlementServiceImpl implements IFactoryBillSettlementS
         if (occupiedSettlementIds.size() > 5) {
             numbers = numbers + " 等 " + occupiedSettlementIds.size() + " 张";
         }
-        return "导出失败：本次待导出的账单或模具费已被其他未作废结算单占用（" + numbers
-                + "）。同一笔费用不能重复结算，请先到「账单结算」处理对应结算单后再导出";
+        return "生成结算失败：本次待结算的账单或模具费已被其他未作废结算单占用（" + numbers
+                + "）。同一笔费用不能重复结算，请先到「货款结算」处理对应结算单后再生成";
     }
 
     /** 判断字符串去掉首尾空白后是否还有内容。 */

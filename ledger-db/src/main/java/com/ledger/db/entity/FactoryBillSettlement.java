@@ -11,7 +11,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 /**
- * 成衣厂账单结算单：每次导出账单生成一条快照，结清状态记在这条上。
+ * 成衣厂账单结算单：每次生成结算留存一条快照，结清状态记在这条上。
  *
  * @author ahui
  * @since 2026-11-22

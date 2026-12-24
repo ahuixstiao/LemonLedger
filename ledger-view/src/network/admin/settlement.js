@@ -85,7 +85,7 @@ export function voidSettlement(id) {
 }
 
 /**
- * 按快照重新导出 Excel。
+ * 按结算单快照导出 Excel。
  *
  * @param {number} id 结算单ID
  * @returns {Promise}

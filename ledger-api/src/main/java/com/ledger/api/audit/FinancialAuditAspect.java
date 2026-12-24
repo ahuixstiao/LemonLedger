@@ -395,8 +395,9 @@ public class FinancialAuditAspect {
         }
         String type = null;
         String table = null;
-        if (path.startsWith("/admin/factoryBill/excel/")) {
-            type = "BILL_EXPORT";
+        if (path.startsWith("/admin/factoryBill/settlement/")) {
+            // 统计口径来自未结账单与模具费，实际写入的是新/刷新的结算单快照。
+            type = "BILL_SETTLEMENT_GENERATION";
         } else if (path.startsWith("/admin/factoryBill")) {
             type = "FACTORY_BILL";
             table = "factory_bill";
@@ -441,23 +442,15 @@ public class FinancialAuditAspect {
         } else {
             type = "OPERATION";
         }
-        Integer id = extractId(request, type, joinPoint);
-        if (id == null && "BILL_EXPORT".equals(type)) {
-            id = trailingInteger(path);
-        }
+        Integer id = extractId(request, joinPoint);
         return new ResourceRef(type, table, id);
     }
 
-    private Integer extractId(HttpServletRequest request, String type, ProceedingJoinPoint joinPoint) {
+    private Integer extractId(HttpServletRequest request, ProceedingJoinPoint joinPoint) {
         // 图片路由 /{id}/image、删除 /{id} 等：路径第一个数字段是资源ID。
-        if (!"BILL_EXPORT".equals(type)) {
-            Integer fromPath = trailingInteger(request.getRequestURI());
-            if (fromPath != null) {
-                return fromPath;
-            }
-        }
-        if ("BILL_EXPORT".equals(type)) {
-            return null;
+        Integer fromPath = trailingInteger(request.getRequestURI());
+        if (fromPath != null) {
+            return fromPath;
         }
         // 更新接口通常把实体 ID 放在 JSON 请求对象里；只从控制器方法实参读取简单 id 属性，
         // 不从 query string、请求头或任意嵌套字段猜测资源 ID。

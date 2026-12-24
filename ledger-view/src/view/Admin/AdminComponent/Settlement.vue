@@ -2,11 +2,11 @@
   <div class="admin-page">
     <AdminPageHeader
       title="货款结算"
-      desc="每次导出成衣厂账单都会自动留一份快照；在这里逐笔登记付款与反结算，就知道哪一批结清了、还欠多少。"
+      desc="每次生成结算都会自动留一份快照；在这里可按快照导出 Excel，逐笔登记付款与反结算，就知道哪一批结清了、还欠多少。"
       :count="data.total"
       count-label="张结算单">
       <template #actions>
-        <el-button @click="goExport">去导出账单</el-button>
+        <el-button @click="goGenerateSettlement">去生成结算</el-button>
         <el-button type="primary" :loading="data.loading" @click="fetchList">刷新</el-button>
       </template>
     </AdminPageHeader>
@@ -95,7 +95,7 @@
             <div class="action-links">
             <el-button link type="primary" @click="openItems(scope.row)">明细</el-button>
             <el-button link type="primary" @click="openLedger(scope.row)">收付款</el-button>
-            <el-button link type="primary" @click="downloadSnapshot(scope.row)">重导</el-button>
+            <el-button link type="primary" @click="downloadSnapshot(scope.row)">Excel</el-button>
             <el-button link type="danger" @click="handleVoid(scope.row)">作废</el-button>
             </div>
           </template>
@@ -502,7 +502,7 @@ function handleSizeChange(size) {
   fetchList()
 }
 
-function goExport() {
+function goGenerateSettlement() {
   router.push('/admin/factoryBillList')
 }
 
@@ -697,7 +697,7 @@ async function downloadSnapshot(row) {
     link.click()
     URL.revokeObjectURL(link.href)
   } catch (e) {
-    ElMessage.error('重新导出失败')
+    ElMessage.error('导出 Excel 失败')
   }
 }
 

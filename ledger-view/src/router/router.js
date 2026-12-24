@@ -72,7 +72,7 @@ const routes = [
         component: () => import('../view/Admin/AdminComponent/Settlement.vue'),
         meta: {
           title: '货款结算',
-          desc: '导出账单时自动留快照，在这里登记已付金额与结清状态。'
+          desc: '生成结算时自动留快照，在这里按快照导出 Excel、登记已付金额与结清状态。'
         }
       },
       {
@@ -80,7 +80,7 @@ const routes = [
         component: () => import('../view/Admin/AdminComponent/MoldFee.vue'),
         meta: {
           title: '模具费用',
-          desc: '按成衣厂记录开模费用，结算和导出账单时自动带上；模具图片也在这里留档。'
+          desc: '按成衣厂记录开模费用，生成结算时自动带上；模具图片也在这里留档。'
         }
       },
       {
