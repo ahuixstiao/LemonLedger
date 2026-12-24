@@ -65,7 +65,8 @@ export function saveWorkOrder(workOrder, idempotencyKey = '', billingOptions = {
     data: workOrder,
     params: {
       billingAction: billingOptions.billingAction,
-      linkedWorkOrderId: billingOptions.linkedWorkOrderId
+      linkedWorkOrderId: billingOptions.linkedWorkOrderId,
+      linkedManualBillId: billingOptions.linkedManualBillId
     },
     idempotencyKey
   })
@@ -79,7 +80,8 @@ export function updateWorkOrder(workOrder, billingOptions = {}) {
     data: workOrder,
     params: {
       billingAction: billingOptions.billingAction,
-      linkedWorkOrderId: billingOptions.linkedWorkOrderId
+      linkedWorkOrderId: billingOptions.linkedWorkOrderId,
+      linkedManualBillId: billingOptions.linkedManualBillId
     }
   })
 }
@@ -88,6 +90,15 @@ export function updateWorkOrder(workOrder, billingOptions = {}) {
 export function queryWorkOrderBillingCandidates(workOrder) {
   return request({
     url: '/emp/workOrder/billing-candidates',
+    method: 'post',
+    data: workOrder
+  })
+}
+
+// 保存前同时查询可复用的自动账单与已登记手工账单；唯一手工账单由后台自动沿用
+export function queryWorkOrderBillingOptions(workOrder) {
+  return request({
+    url: '/emp/workOrder/billing-options',
     method: 'post',
     data: workOrder
   })

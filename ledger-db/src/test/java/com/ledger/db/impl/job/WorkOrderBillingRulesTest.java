@@ -33,6 +33,21 @@ class WorkOrderBillingRulesTest {
     void shouldNormalizeExplicitBillingActions() {
         assertEquals("LINK", JobWorkOrderServiceImpl.normalizeBillingAction(" link "));
         assertEquals("SEPARATE", JobWorkOrderServiceImpl.normalizeBillingAction("Separate"));
+        assertEquals("USE_MANUAL", JobWorkOrderServiceImpl.normalizeBillingAction(" use_manual "));
+    }
+
+    @Test
+    void shouldTreatManualBillReferenceAsBillingIdentityForLinkedEdits() {
+        JobWorkOrder original = order(3, "U-01", 7);
+        original.setManualBillId(42);
+        JobWorkOrder updated = order(3, "U-01", 7);
+        updated.setQuantity(20);
+        updated.setCategoryId(2);
+        updated.setClaimMultiplier(2);
+        assertFalse(JobWorkOrderServiceImpl.linkedRequestChangesIdentity(original, updated));
+        assertTrue(JobWorkOrderServiceImpl.linkedRequestChangesIdentity(original, order(4, "U-01", 7)));
+        assertTrue(JobWorkOrderServiceImpl.linkedRequestChangesIdentity(original, order(3, "U-02", 7)));
+        assertTrue(JobWorkOrderServiceImpl.linkedRequestChangesIdentity(original, order(3, "U-01", 8)));
     }
 
     @Test

@@ -6,6 +6,7 @@ import com.ledger.db.entity.JobWorkOrder;
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.ledger.db.entity.dto.FactoryBillDto;
 import com.ledger.db.entity.dto.FactoryBillSaveDto;
+import com.ledger.db.entity.dto.ManualBillCandidateDTO;
 
 import java.util.List;
 
@@ -91,6 +92,12 @@ public interface IFactoryBillService extends IService<FactoryBill> {
      * 删除工单前删除其自动账单；已结清的账单不允许删除。
      */
     void deleteAutoBillForWorkOrder(JobWorkOrder workOrder);
+
+    /**
+     * 查询与待补单工单匹配的已登记手工账单；只读，不修改原账单。
+     * 返回空列表表示没有可沿用的手工账单，存在多张时必须由用户明确选择。
+     */
+    List<ManualBillCandidateDTO> findMatchingManualBills(JobWorkOrder workOrder);
 
     /**
      * 锁住工单对应的自动账单，已结清时不允许修改影响账单内容的工单字段。

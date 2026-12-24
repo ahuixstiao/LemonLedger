@@ -83,4 +83,11 @@ public class JobWorkOrder extends ParentEntity {
      * 非空表示本工单只做生产认领和款式展示，与主工单共用同一张工厂账单，不单独计费。
      */
     private Integer billingParentId;
+
+    /**
+     * 沿用的已登记手工账单ID（factory_bill.work_order_id 为空的手工账）。
+     * 非空表示本工单只记录生产、认领和款式，补单时复用原手工账单；
+     * 不拥有该账单，后续改删工单不会修改、重算或删除它，也不重复计费。
+     */
+    private Integer manualBillId;
 }

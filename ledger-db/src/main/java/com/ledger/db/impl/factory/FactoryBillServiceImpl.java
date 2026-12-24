@@ -18,8 +18,10 @@ import com.ledger.db.entity.JobWorkOrder;
 import com.ledger.db.entity.dto.FactoryBillDto;
 import com.ledger.db.entity.dto.FactoryBillSaveDto;
 import com.ledger.db.entity.dto.GrossTrendPointDTO;
+import com.ledger.db.entity.dto.ManualBillCandidateDTO;
 import com.ledger.db.mapper.FactoryBillMapper;
 import com.ledger.db.mapper.FactoryMapper;
+import com.ledger.db.mapper.JobWorkOrderMapper;
 import com.ledger.db.service.IBatchService;
 import com.ledger.db.service.factory.IFactoryBillService;
 import com.ledger.db.service.factory.IFactoryPieceRateService;
@@ -62,6 +64,8 @@ public class FactoryBillServiceImpl extends LedgerServiceImpl<FactoryBillMapper,
     private final IFactoryStyleService factoryStyleService;
 
     private final FactoryMapper factoryMapper;
+
+    private final JobWorkOrderMapper jobWorkOrderMapper;
 
     /**
      * 账单查重的日期窗口（天），来自配置 ledger.bill.duplicate-window-days。
@@ -428,6 +432,14 @@ public class FactoryBillServiceImpl extends LedgerServiceImpl<FactoryBillMapper,
         if (originalBill.getWorkOrderId() != null) {
             throw new BizException("该账单由工单自动生成，请到工单管理删除对应工单");
         }
+        Long linkedWorkOrders = jobWorkOrderMapper.selectCount(
+                com.baomidou.mybatisplus.core.toolkit.Wrappers.<JobWorkOrder>lambdaQuery()
+                        .eq(JobWorkOrder::getManualBillId, id)
+                        .eq(JobWorkOrder::getFlag, 0));
+        if (linkedWorkOrders != null && linkedWorkOrders > 0) {
+            throw new BizException("该手工账单已被 " + linkedWorkOrders
+                    + " 张工单沿用，不能删除；请先处理关联工单，原账单金额和付款记录不会被工单操作改写");
+        }
         assertBillNotLocked(originalBill, "删除");
 
         if (!removeById(id)) {
@@ -435,6 +447,21 @@ public class FactoryBillServiceImpl extends LedgerServiceImpl<FactoryBillMapper,
         }
 
         return Result.ok();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ManualBillCandidateDTO> findMatchingManualBills(JobWorkOrder workOrder) {
+        if (workOrder == null || workOrder.getFactoryId() == null || workOrder.getPieceRateId() == null
+                || workOrder.getCreatedDate() == null || StrUtil.isBlank(workOrder.getNumber())
+                || StrUtil.isBlank(workOrder.getStyleNumber())) {
+            return java.util.Collections.emptyList();
+        }
+        List<ManualBillCandidateDTO> candidates = factoryBillMapper.selectMatchingManualBills(
+                workOrder.getFactoryId(), StrUtil.trim(workOrder.getNumber()),
+                StrUtil.trim(workOrder.getStyleNumber()), workOrder.getPieceRateId(),
+                workOrder.getCreatedDate());
+        return candidates == null ? java.util.Collections.emptyList() : candidates;
     }
 
     /**

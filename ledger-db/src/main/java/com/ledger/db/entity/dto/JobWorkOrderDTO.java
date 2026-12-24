@@ -53,6 +53,12 @@ public class JobWorkOrderDTO implements Serializable {
     /** 本工单为主账单时，关联到它共用账单的其他有效工单数量 */
     private Integer billingLinkedCount;
 
+    /** 本工单沿用的已登记手工账单ID；为空表示未沿用手工账单 */
+    private Integer manualBillId;
+    private String manualBillDate;
+    private BigDecimal manualBillAmount;
+    private Integer manualBillSettlementStatus;
+
     /** 本工单自己的自动账单，或关联主工单的共用账单（仅用于列表展示，不参与编辑回写） */
     private Integer autoBillId;
     private BigDecimal autoBillAmount;

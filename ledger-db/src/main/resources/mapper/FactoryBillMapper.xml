@@ -370,4 +370,28 @@
         </if>
         order by fb.created_date asc
     </select>
+
+    <!-- 补单可沿用的手工账单。只查 work_order_id 为空的历史手工账，不触碰自动账单。 -->
+    <select id="selectMatchingManualBills" resultType="com.ledger.db.entity.dto.ManualBillCandidateDTO">
+        select fb.id as bill_id,
+               date_format(fb.created_date, '%Y-%m-%d') as bill_date,
+               fb.quantity,
+               fb.unit_price,
+               fb.bill as bill_amount,
+               fb.settlement_status,
+               (select count(*)
+                  from job_work_order linked
+                 where linked.manual_bill_id = fb.id
+                   and linked.flag = 0) as linked_work_order_count
+        from factory_bill fb
+        join batch b on b.id = fb.batch_id and b.flag = 0
+        where fb.flag = 0
+          and fb.work_order_id is null
+          and b.factory_id = #{factoryId}
+          and b.number = #{number}
+          and b.style_number = #{styleNumber}
+          and fb.piece_rate_id = #{pieceRateId}
+          and fb.created_date = #{billDate}
+        order by fb.id asc
+    </select>
 </mapper>

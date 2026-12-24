@@ -104,6 +104,14 @@
           :title="linkedWorkOrderTip"
         />
         <el-alert
+          v-else-if="isManualBillWorkOrder"
+          class="legacy-workorder-tip shared-bill-tip manual-bill-tip"
+          type="info"
+          :closable="false"
+          show-icon
+          :title="manualBillWorkOrderTip"
+        />
+        <el-alert
           v-else-if="hasSharedFollowers"
           class="legacy-workorder-tip shared-bill-tip"
           type="info"
@@ -141,12 +149,12 @@
           </div>
           <div class="rate-preview__metrics">
             <div>
-              <span>计件单价</span>
+              <span>{{ isManualBillWorkOrder ? '当前计件单价' : '计件单价' }}</span>
               <strong>{{ selectedPieceRate ? `${formatMoney(selectedPieceRate.price)} / 件` : '—' }}</strong>
             </div>
             <div>
               <span>账单金额</span>
-              <strong>{{ billAmountText }}</strong>
+              <strong :class="{ 'is-reference-text': isManualBillWorkOrder }">{{ billAmountText }}</strong>
             </div>
           </div>
           <div class="rate-preview__counts">
@@ -161,7 +169,7 @@
               <span>账单数量</span>
               <strong>
                 {{ billQuantityText }}
-                <em v-if="baseQuantity !== null && selectedPieceRate && doubleQuantity && !isLinkedWorkOrder" class="count-badge">不翻倍</em>
+                <em v-if="baseQuantity !== null && selectedPieceRate && doubleQuantity && !isLinkedWorkOrder && !isManualBillWorkOrder" class="count-badge">不翻倍</em>
               </strong>
             </div>
           </div>
@@ -220,30 +228,45 @@
       v-model="data.billingChoiceVisible"
       title="选择账单归属"
       :width="data.isMobile ? '94%' : '600px'"
-      class="app-dialog billing-choice-dialog"
+      class="app-dialog app-dialog--scroll billing-choice-dialog"
       :close-on-click-modal="false"
     >
       <el-alert
         type="warning"
         :closable="false"
         show-icon
-        title="发现已有相同工单生成了自动账单"
-        description="请确认这两张工单是同一笔生产任务，还是两笔需要分别收费的业务。"
+        :title="billingChoiceTitle"
+        description="请确认这些工单是同一笔生产任务，还是两笔需要分别收费的业务。"
       />
-      <div class="billing-choice-list">
-        <div class="billing-choice-label">可共用的已有账单（请选择一张主账单）</div>
-        <el-radio-group v-model="data.selectedBillingCandidateId" class="billing-candidates">
-          <el-radio v-for="item in data.billingCandidates" :key="item.billId" :value="item.workOrderId" border class="billing-candidate">
-            <span class="billing-candidate__title">主工单 #{{ item.workOrderId }} · 账单 #{{ item.billId }}</span>
+      <div v-if="data.billingCandidates.length" class="billing-choice-list">
+        <div class="billing-choice-label">可共用的已有自动账单（只按主工单一张计费）</div>
+        <el-radio-group v-model="data.selectedBillingChoiceKey" class="billing-candidates">
+          <el-radio v-for="item in data.billingCandidates" :key="`AUTO:${item.workOrderId}`" :value="`AUTO:${item.workOrderId}`" border class="billing-candidate">
+            <span class="billing-candidate__title">主工单 #{{ item.workOrderId }} · 自动账单 #{{ item.billId }}</span>
             <span class="billing-candidate__meta">
-              工单日期 {{ formatDate(item.workOrderDate) }} · {{ formatNumber(item.billQuantity) }} 件 · {{ formatMoney(item.billAmount) }} · {{ Number(item.settlementStatus) === 1 ? '已结清' : '未结清' }}
+              工单日期 {{ formatDate(item.workOrderDate) }} · {{ formatNumber(item.billQuantity) }} 件 · {{ formatMoney(item.billAmount) }} · {{ settlementText(item.settlementStatus) }}
+            </span>
+          </el-radio>
+        </el-radio-group>
+      </div>
+      <div v-if="data.billingManualCandidates.length" class="billing-choice-list">
+        <div class="billing-choice-label">可沿用的已登记手工账单（原账单数量、金额和收付款记录保持不变）</div>
+        <el-radio-group v-model="data.selectedBillingChoiceKey" class="billing-candidates">
+          <el-radio v-for="item in data.billingManualCandidates" :key="`MANUAL:${item.billId}`" :value="`MANUAL:${item.billId}`" border class="billing-candidate">
+            <span class="billing-candidate__title">手工账单 #{{ item.billId }} · {{ formatDate(item.billDate) }}</span>
+            <span class="billing-candidate__meta">
+              {{ formatNumber(item.quantity) }} 件 · {{ formatMoney(item.unitPrice) }} / 件 · 金额 {{ formatMoney(item.billAmount) }} · {{ settlementText(item.settlementStatus) }}
+              <template v-if="Number(item.linkedWorkOrderCount) > 0"> · 已有 {{ formatNumber(item.linkedWorkOrderCount) }} 张工单沿用</template>
             </span>
           </el-radio>
         </el-radio-group>
       </div>
       <div class="billing-choice-notes">
-        <p>
-          <strong>共用已有账单（推荐）：</strong>本工单只记录生产、认领和款式，不新建账单，也不增加主账单的数量或金额；仍只按所选主工单的一张基础数量计费。
+        <p v-if="data.billingCandidates.length">
+          <strong>{{ data.billingManualCandidates.length ? '共用自动账单：' : '共用自动账单（推荐）：' }}</strong>本工单只记录生产、认领和款式，不新建账单，也不增加主账单的数量或金额；仍只按所选主工单的一张基础数量计费。
+        </p>
+        <p v-if="data.billingManualCandidates.length">
+          <strong>{{ data.billingCandidates.length ? '沿用手工账单：' : '沿用手工账单（推荐）：' }}</strong>本工单只记录生产、认领和款式，不新增、不重算、不改写原手工账单；原账单的数量、成交单价、金额和收付款记录全部保持原样，本工单不重复计费。之后再修改或删除工单，也只会解除本工单的关联。
         </p>
         <p v-if="data.billingDemotesOwner" class="is-warning">
           本工单目前有一张独立自动账单，选择共用后会撤销这张独立账单；若它已结清或已计入结算单，将不能合并。
@@ -251,15 +274,18 @@
         <p v-if="data.billingLinkBlocked" class="is-warning">
           本工单是主账单工单，已有关联工单；不能再合并到其他账单，请保持独立计费或先处理已有结算。
         </p>
-        <p>
+        <p v-if="!data.billingManualCandidates.length">
           <strong>独立计费：</strong>只有确实是另一笔生产时才选择，将为当前工单单独生成账单。
+        </p>
+        <p v-else class="is-warning">
+          本次匹配到的已登记手工账单已覆盖这笔费用，不能重复独立计费；请选择沿用哪一张原账单。
         </p>
       </div>
       <template #footer>
         <div class="dialog-footer">
           <el-button :disabled="data.billingSubmitting" @click="data.billingChoiceVisible = false">取消</el-button>
-          <el-button :disabled="data.billingSubmitting" @click="confirmBillingChoice('SEPARATE')">独立计费</el-button>
-          <el-button type="primary" :loading="data.billingSubmitting" :disabled="data.billingLinkBlocked" @click="confirmBillingChoice('LINK')">共用已有账单</el-button>
+          <el-button v-if="!data.billingManualCandidates.length" :disabled="data.billingSubmitting" @click="confirmBillingChoice('SEPARATE')">独立计费</el-button>
+          <el-button type="primary" :loading="data.billingSubmitting" :disabled="data.billingLinkBlocked" @click="confirmBillingChoice('SELECT')">{{ billingChoiceButtonText }}</el-button>
         </div>
       </template>
     </el-dialog>
@@ -339,7 +365,7 @@ import {
   queryWorkOrderSummary,
   queryWorkOrderProgress,
   queryWorkOrderPieceRateOptions,
-  queryWorkOrderBillingCandidates,
+  queryWorkOrderBillingOptions,
   saveWorkOrder,
   updateWorkOrder,
   queryCategoryList
@@ -400,13 +426,19 @@ const data = reactive({
   editingLinkedWorkOrder: false,
   editingLinkedParentId: null,
   editingLinkedCount: 0,
+  editingManualBill: false,
+  editingManualBillId: null,
+  editingManualBillDate: '',
+  editingManualBillAmount: 0,
+  editingManualBillSettlementStatus: null,
   editingSharedBillId: null,
   editingSharedBillAmount: 0,
   billingChoiceVisible: false,
   billingChoiceMode: '',
   billingPendingPayload: null,
   billingCandidates: [],
-  selectedBillingCandidateId: null,
+  billingManualCandidates: [],
+  selectedBillingChoiceKey: '',
   billingDemotesOwner: false,
   billingLinkBlocked: false,
   billingSubmitting: false,
@@ -541,16 +573,27 @@ const isLinkedWorkOrder = computed(
   () => data.workOrderDialogMode === 1 && data.editingLinkedWorkOrder
 )
 
+// 补单/变更计费项时沿用后台已登记的手工账单：只关联，不参与该账单的修改、重算或删除。
+const isManualBillWorkOrder = computed(
+  () => data.workOrderDialogMode === 1 && data.editingManualBill
+)
+
 const hasSharedFollowers = computed(
   () => data.workOrderDialogMode === 1 && !data.editingLinkedWorkOrder && Number(data.editingLinkedCount) > 0
 )
 
-const billingIdentityLocked = computed(() => isLinkedWorkOrder.value || hasSharedFollowers.value)
+const billingIdentityLocked = computed(() => isLinkedWorkOrder.value || isManualBillWorkOrder.value || hasSharedFollowers.value)
 
 const linkedWorkOrderTip = computed(() => {
   const amount = formatMoney(data.editingSharedBillAmount)
   const bill = data.editingSharedBillId ? `（账单 #${data.editingSharedBillId}，${amount}）` : ''
   return `本工单与主工单 #${data.editingLinkedParentId} 共用工厂账单${bill}。只按主工单一张基础数量计费，不叠加本工单数量，也不会再新建账单。成衣厂、床号、款式编号与账单归属已锁定；可修改工作类型、基础数量、工单日期和认领倍数。`
+})
+
+const manualBillWorkOrderTip = computed(() => {
+  const amount = formatMoney(data.editingManualBillAmount)
+  const bill = data.editingManualBillId ? `（账单 #${data.editingManualBillId}，${amount}）` : ''
+  return `本工单沿用已登记的手工账单${bill}。原账单的数量、成交单价、金额及收付款记录全部保持原样，本工单只记录生产、认领和款式，不再新建或重算账单。成衣厂、床号、款式编号与账单归属已锁定；可修改工作类型、基础数量、工单日期和认领倍数。`
 })
 
 const sharedPrimaryTip = computed(() => {
@@ -581,13 +624,14 @@ const claimQuantityText = computed(() => {
 })
 
 const billQuantityText = computed(() => {
-  if (isLinkedWorkOrder.value) return '不单独计费'
+  if (isLinkedWorkOrder.value || isManualBillWorkOrder.value) return '不单独计费'
   if (!selectedPieceRate.value || baseQuantity.value === null) return '—'
   return `${formatNumber(baseQuantity.value)} 件`
 })
 
 const billAmountText = computed(() => {
   if (isLinkedWorkOrder.value) return '沿用主账单'
+  if (isManualBillWorkOrder.value) return '沿用原手工账单'
   if (!selectedPieceRate.value || baseQuantity.value === null) return '—'
   return formatMoney(Number(selectedPieceRate.value.price) * baseQuantity.value)
 })
@@ -595,6 +639,9 @@ const billAmountText = computed(() => {
 const previewTip = computed(() => {
   if (isLinkedWorkOrder.value) {
     return `本工单已关联主工单 #${data.editingLinkedParentId}，生产数量只影响认领和计薪，不参与主账单金额计算；保存不会产生新账单。`
+  }
+  if (isManualBillWorkOrder.value) {
+    return `本工单已沿用已登记的手工账单 #${data.editingManualBillId}，原账单数量、金额和收付款记录保持不变；生产数量只影响认领和计薪，保存不会重算或新增账单。`
   }
   if (hasSharedFollowers.value) {
     return `本工单是共用账单的主工单，账单只按本工单一张基础数量计算；关联的 ${Number(data.editingLinkedCount)} 张工单不会叠加数量或金额。`
@@ -773,29 +820,54 @@ const clearBillingChoice = () => {
   data.billingChoiceMode = ''
   data.billingPendingPayload = null
   data.billingCandidates = []
-  data.selectedBillingCandidateId = null
+  data.billingManualCandidates = []
+  data.selectedBillingChoiceKey = ''
   data.billingDemotesOwner = false
   data.billingLinkBlocked = false
   data.billingSubmitting = false
 }
 
-const openBillingChoice = (mode, payload, candidates, demotesOwner = false, linkBlocked = false) => {
+const openBillingChoice = (mode, payload, autoCandidates, manualCandidates, demotesOwner = false, linkBlocked = false) => {
   data.billingChoiceMode = mode
   data.billingPendingPayload = payload
-  data.billingCandidates = candidates
-  data.selectedBillingCandidateId = candidates[0]?.workOrderId ?? null
+  data.billingCandidates = autoCandidates
+  data.billingManualCandidates = manualCandidates
+  data.selectedBillingChoiceKey = autoCandidates.length
+    ? `AUTO:${autoCandidates[0].workOrderId}`
+    : (manualCandidates.length ? `MANUAL:${manualCandidates[0].billId}` : '')
   data.billingDemotesOwner = demotesOwner
   data.billingLinkBlocked = linkBlocked
   data.billingChoiceVisible = true
 }
 
-const checkBillingChoice = async payload => {
-  const { data: res } = await queryWorkOrderBillingCandidates(payload)
+const settlementText = status => {
+  if (Number(status) === 1) return '已结清'
+  if (Number(status) === 2) return '部分结清'
+  return '未结清'
+}
+
+const billingChoiceTitle = computed(() => {
+  if (data.billingCandidates.length && data.billingManualCandidates.length) return '发现可沿用的已有账单'
+  if (data.billingManualCandidates.length) return '发现可沿用的已登记手工账单'
+  return '发现已有相同工单生成了自动账单'
+})
+
+const billingChoiceButtonText = computed(() => {
+  if (String(data.selectedBillingChoiceKey).startsWith('MANUAL:')) return '沿用手工账单'
+  if (String(data.selectedBillingChoiceKey).startsWith('AUTO:')) return '共用已有账单'
+  return '确认沿用'
+})
+
+const checkBillingOptions = async payload => {
+  const { data: res } = await queryWorkOrderBillingOptions(payload)
   if (res?.status !== 200) {
     ElMessage.error(res?.message || '检查重复账单失败，请重试')
     return null
   }
-  return Array.isArray(res.data) ? res.data : []
+  return {
+    autoCandidates: Array.isArray(res.data?.autoCandidates) ? res.data.autoCandidates : [],
+    manualCandidates: Array.isArray(res.data?.manualCandidates) ? res.data.manualCandidates : []
+  }
 }
 
 /**
@@ -817,12 +889,14 @@ const createWorkOrder = async (billingOptions = {}) => {
   let options = billingOptions
   if (!options.billingAction) {
     try {
-      const candidates = await checkBillingChoice(payload)
-      if (candidates === null) return
-      if (candidates.length) {
-        openBillingChoice('create', payload, candidates)
+      const choices = await checkBillingOptions(payload)
+      if (choices === null) return
+      const { autoCandidates, manualCandidates } = choices
+      if (autoCandidates.length || manualCandidates.length > 1) {
+        openBillingChoice('create', payload, autoCandidates, manualCandidates)
         return
       }
+      // 唯一匹配的已登记手工账单由后端直接沿用（AUTO），不弹选择框，也不重算原账单。
       options = { billingAction: 'AUTO' }
     } catch (error) {
       ElMessage.error(error?.message || '检查重复账单失败，请重试')
@@ -832,7 +906,7 @@ const createWorkOrder = async (billingOptions = {}) => {
   const { data: res } = await saveWorkOrder(payload, workOrderSubmitKey.value, options)
   if (res.status === 200) {
     workOrderSubmitKey.value = newSubmitKey()
-    ElMessage.success(doubleQuantity.value && options.billingAction !== 'LINK'
+    ElMessage.success(doubleQuantity.value && options.billingAction !== 'LINK' && options.billingAction !== 'USE_MANUAL'
       ? `${res.message}（工单可认领 ${quantity} 件，账单按基础数量 ${inputQuantity} 件）`
       : res.message)
     //closeWorkOrderDialog()
@@ -866,16 +940,20 @@ const modifyWorkOrder = async (billingOptions = {}) => {
     payload.styleNumber = workOrderFormModel.styleNumber
   }
   let options = billingOptions
-  if (!options.billingAction && payload.pieceRateId && !isLinkedWorkOrder.value) {
+  if (!options.billingAction && payload.pieceRateId && !isLinkedWorkOrder.value && !isManualBillWorkOrder.value) {
     try {
-      const candidates = await checkBillingChoice(payload)
-      if (candidates === null) return
-      if (candidates.length) {
+      const choices = await checkBillingOptions(payload)
+      if (choices === null) return
+      // 已有计费归属的工单只检查其他自动账单；历史未补账工单才同时匹配手工账单。
+      const { autoCandidates } = choices
+      const manualCandidates = isLegacyWorkOrder.value ? choices.manualCandidates : []
+      if (autoCandidates.length || manualCandidates.length > 1) {
         const demotesOwner = !isLegacyWorkOrder.value
         const linkBlocked = demotesOwner && Number(data.editingLinkedCount) > 0
-        openBillingChoice('update', payload, candidates, demotesOwner, linkBlocked)
+        openBillingChoice('update', payload, autoCandidates, manualCandidates, demotesOwner, linkBlocked)
         return
       }
+      // 唯一匹配手工账单时由后端直接沿用；没有候选时按原逻辑创建或同步自己的自动账单。
       options = { billingAction: 'AUTO' }
     } catch (error) {
       ElMessage.error(error?.message || '检查重复账单失败，请重试')
@@ -884,7 +962,7 @@ const modifyWorkOrder = async (billingOptions = {}) => {
   }
   const { data: res } = await updateWorkOrder(payload, options)
   if (res.status === 200) {
-    ElMessage.success(doubleQuantity.value && options.billingAction !== 'LINK' && !isLinkedWorkOrder.value
+    ElMessage.success(doubleQuantity.value && options.billingAction !== 'LINK' && options.billingAction !== 'USE_MANUAL' && !isLinkedWorkOrder.value && !isManualBillWorkOrder.value
       ? `${res.message}：工单可认领 ${payload.quantity} 件，账单按基础数量 ${baseInputQuantity} 件`
       : res.message)
     closeWorkOrderDialog()
@@ -896,14 +974,21 @@ const modifyWorkOrder = async (billingOptions = {}) => {
 
 const confirmBillingChoice = async action => {
   if (data.billingSubmitting) return
-  if (action === 'LINK' && data.selectedBillingCandidateId === null) {
-    ElMessage.warning('请先选择要共用的已有账单')
+  if (action === 'SELECT' && !data.selectedBillingChoiceKey) {
+    ElMessage.warning('请先选择要沿用的已有账单')
     return
   }
   const mode = data.billingChoiceMode
-  const options = action === 'LINK'
-    ? { billingAction: 'LINK', linkedWorkOrderId: data.selectedBillingCandidateId }
-    : { billingAction: 'SEPARATE' }
+  let options
+  if (action === 'SEPARATE') {
+    options = { billingAction: 'SEPARATE' }
+  } else {
+    const [kind, rawId] = String(data.selectedBillingChoiceKey).split(':')
+    const selectedId = Number(rawId)
+    options = kind === 'MANUAL'
+      ? { billingAction: 'USE_MANUAL', linkedManualBillId: selectedId }
+      : { billingAction: 'LINK', linkedWorkOrderId: selectedId }
+  }
   data.billingSubmitting = true
   try {
     if (mode === 'create') await createWorkOrder(options)
@@ -921,6 +1006,8 @@ const removeWorkOrder = async row => {
   let linkedBillTip = ''
   if (row.billingParentId) {
     linkedBillTip = `该工单与主工单 #${row.billingParentId} 共用账单，只记录生产与认领；删除它不会删除或改变主账单。`
+  } else if (row.manualBillId) {
+    linkedBillTip = `该工单沿用已登记的手工账单 #${row.manualBillId}，只记录生产与认领；删除它不会删除、重算或改变原手工账单及其收付款记录。`
   } else if (Number(row.billingLinkedCount) > 0) {
     linkedBillTip = `该工单是共用账单的主工单，还有 ${Number(row.billingLinkedCount)} 张关联工单；需先删除关联工单后才能删除本工单，主账单不会被提前删除。`
   } else if (row.autoBillId) {
@@ -983,6 +1070,11 @@ const openCreateWorkOrderDialog = () => {
   data.editingLinkedWorkOrder = false
   data.editingLinkedParentId = null
   data.editingLinkedCount = 0
+  data.editingManualBill = false
+  data.editingManualBillId = null
+  data.editingManualBillDate = ''
+  data.editingManualBillAmount = 0
+  data.editingManualBillSettlementStatus = null
   data.editingSharedBillId = null
   data.editingSharedBillAmount = 0
   clearBillingChoice()
@@ -1008,6 +1100,11 @@ const openEditWorkOrderDialog = workOrder => {
   data.editingLinkedWorkOrder = workOrder.billingParentId !== null && workOrder.billingParentId !== undefined && workOrder.billingParentId !== ''
   data.editingLinkedParentId = data.editingLinkedWorkOrder ? workOrder.billingParentId : null
   data.editingLinkedCount = Number(workOrder.billingLinkedCount) || 0
+  data.editingManualBill = workOrder.manualBillId !== null && workOrder.manualBillId !== undefined && workOrder.manualBillId !== ''
+  data.editingManualBillId = data.editingManualBill ? workOrder.manualBillId : null
+  data.editingManualBillDate = data.editingManualBill ? workOrder.manualBillDate : ''
+  data.editingManualBillAmount = data.editingManualBill ? Number(workOrder.manualBillAmount) || 0 : 0
+  data.editingManualBillSettlementStatus = data.editingManualBill ? workOrder.manualBillSettlementStatus : null
   data.editingSharedBillId = workOrder.autoBillId || null
   data.editingSharedBillAmount = Number(workOrder.autoBillAmount) || 0
   // 落库 quantity 是工单可认领总量；回填表单时还原为基础数量，账单不随倍数变化。
@@ -1045,6 +1142,11 @@ const closeWorkOrderDialog = () => {
   data.editingLinkedWorkOrder = false
   data.editingLinkedParentId = null
   data.editingLinkedCount = 0
+  data.editingManualBill = false
+  data.editingManualBillId = null
+  data.editingManualBillDate = ''
+  data.editingManualBillAmount = 0
+  data.editingManualBillSettlementStatus = null
   data.editingSharedBillId = null
   data.editingSharedBillAmount = 0
   clearBillingChoice()
@@ -1540,6 +1642,11 @@ useDialogShortcuts({
 }
 
 @media (max-width: 960px) {
+  .rate-preview__metrics strong.is-reference-text {
+    font-size: clamp(15px, 4.2vw, 20px);
+    white-space: nowrap;
+  }
+
   .qty-row {
     align-items: center;
   }

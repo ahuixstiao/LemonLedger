@@ -6,6 +6,7 @@ import com.ledger.db.entity.FactoryBill;
 import com.ledger.db.entity.dto.FactoryBillDto;
 import com.ledger.db.entity.dto.FactoryGrossProfitDTO;
 import com.ledger.db.entity.dto.GrossTrendPointDTO;
+import com.ledger.db.entity.dto.ManualBillCandidateDTO;
 import com.ledger.db.entity.dto.ReconcileRowDTO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -101,6 +102,17 @@ public interface FactoryBillMapper extends BaseMapper<FactoryBill> {
             @Param("startDate") LocalDate startDate,
             @Param("endDate") LocalDate endDate,
             @Param("excludeBillId") Integer excludeBillId);
+
+    /**
+     * 查询工单补单时可沿用的已登记手工账单（work_order_id 为空）。
+     * 匹配口径与同日重复账单校验完全一致：厂、床号、款式、计费项、日期。
+     */
+    List<ManualBillCandidateDTO> selectMatchingManualBills(
+            @Param("factoryId") Integer factoryId,
+            @Param("number") String number,
+            @Param("styleNumber") String styleNumber,
+            @Param("pieceRateId") Integer pieceRateId,
+            @Param("billDate") LocalDate billDate);
 
     /**
      * 按条件查询成衣厂账单列表（款式来源于计件单价表）

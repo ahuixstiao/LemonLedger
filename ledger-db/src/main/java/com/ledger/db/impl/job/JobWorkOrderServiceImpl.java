@@ -19,7 +19,9 @@ import com.ledger.db.entity.JobWorkOrder;
 import com.ledger.db.entity.dto.JobWorkOrderDTO;
 import com.ledger.db.entity.dto.JobWorkOrderProgressDTO;
 import com.ledger.db.entity.dto.JobWorkOrderSummaryDTO;
+import com.ledger.db.entity.dto.ManualBillCandidateDTO;
 import com.ledger.db.entity.dto.WorkOrderBillingCandidateDTO;
+import com.ledger.db.entity.dto.WorkOrderBillingOptionsDTO;
 import com.ledger.db.impl.LedgerServiceImpl;
 import com.ledger.db.mapper.FactoryMapper;
 import com.ledger.db.mapper.JobMapper;
@@ -60,6 +62,7 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
     private static final String BILLING_AUTO = "AUTO";
     private static final String BILLING_LINK = "LINK";
     private static final String BILLING_SEPARATE = "SEPARATE";
+    private static final String BILLING_USE_MANUAL = "USE_MANUAL";
 
     private final JobWorkOrderMapper jobWorkOrderMapper;
 
@@ -153,7 +156,8 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public Result<Object> saveWorkOrder(JobWorkOrder workOrder, String billingAction, Integer linkedWorkOrderId) {
+    public Result<Object> saveWorkOrder(JobWorkOrder workOrder, String billingAction, Integer linkedWorkOrderId,
+                                        Integer linkedManualBillId) {
         if (workOrder == null) {
             throw new BizException("工单信息不能为空");
         }
@@ -185,6 +189,7 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
         workOrder.setUpdatedDate(null);
         workOrder.setNumber(workOrder.getNumber().trim());
         workOrder.setBillingParentId(null);
+        workOrder.setManualBillId(null);
         applyActiveRateMapping(workOrder);
         workOrder.setCreatedDate(ObjectUtil.defaultIfNull(workOrder.getCreatedDate(), LocalDate.now()));
 
@@ -195,13 +200,23 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
             throw new BizException("所选日期当天已存在相同工单数据，不允许重复提交");
         }
         WorkOrderBillingCandidateDTO linkedCandidate = null;
+        ManualBillCandidateDTO manualCandidate = null;
         if (BILLING_LINK.equals(action)) {
             linkedCandidate = resolveLinkedCandidate(workOrder, linkedWorkOrderId, null);
             workOrder.setBillingParentId(linkedCandidate.getWorkOrderId());
+        } else if (BILLING_USE_MANUAL.equals(action)) {
+            manualCandidate = resolveManualCandidate(workOrder, linkedManualBillId);
+            workOrder.setManualBillId(manualCandidate.getBillId());
         } else if (BILLING_AUTO.equals(action)) {
-            List<WorkOrderBillingCandidateDTO> candidates = findBillingCandidates(workOrder, null);
-            if (!candidates.isEmpty()) {
-                throw new BizException(buildBillingChoiceMessage(candidates));
+            List<WorkOrderBillingCandidateDTO> autoCandidates = findBillingCandidates(workOrder, null);
+            List<ManualBillCandidateDTO> manualCandidates = factoryBillService.findMatchingManualBills(workOrder);
+            if (!autoCandidates.isEmpty() || manualCandidates.size() > 1) {
+                throw new BizException(buildAvailableBillingChoiceMessage(autoCandidates, manualCandidates));
+            }
+            if (manualCandidates.size() == 1) {
+                // 同一张已登记手工账单已经涵盖了这张补单，唯一匹配时静默沿用，不新增账单也不重算。
+                manualCandidate = manualCandidates.get(0);
+                workOrder.setManualBillId(manualCandidate.getBillId());
             }
         }
         // 床是 (厂, 床号, 款式) 的唯一记录，工单只挂 batchId，不再各自抄一份
@@ -221,6 +236,11 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
                     + " 共用工厂账单（¥" + linkedCandidate.getBillAmount().toPlainString()
                     + "），不重复生成账单", linkedCandidate.getBillId());
         }
+        if (manualCandidate != null) {
+            return Result.ok("工单已保存，已沿用已登记的手工账单 #" + manualCandidate.getBillId()
+                    + "（¥" + manualCandidate.getBillAmount().toPlainString()
+                    + "），不新增、不重算账单，也不重复计费", manualCandidate.getBillId());
+        }
         // 工单与自动账单同一事务：任一步失败都整体回滚，不留下无账单的工单或孤立账单
         FactoryBill bill = factoryBillService.createAutoBillForWorkOrder(workOrder);
         return Result.ok("工单已保存，已自动生成工厂账单（¥" + bill.getBill().toPlainString() + "）", bill.getId());
@@ -236,7 +256,8 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public Result<Object> updateWorkOrder(JobWorkOrder workOrder, String billingAction, Integer linkedWorkOrderId) {
+    public Result<Object> updateWorkOrder(JobWorkOrder workOrder, String billingAction, Integer linkedWorkOrderId,
+                                          Integer linkedManualBillId) {
         if (workOrder == null || ObjectUtil.isNull(workOrder.getId())) {
             throw new BizException("工单ID不能为空");
         }
@@ -287,9 +308,16 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
 
         boolean wasMapped = original.getPieceRateId() != null;
         boolean wasLinked = original.getBillingParentId() != null;
+        boolean wasManualCovered = original.getManualBillId() != null;
         if (wasLinked) {
             if (linkedRequestChangesIdentity(original, workOrder)) {
                 throw new BizException("该工单已与主工单共用工厂账单，不能修改成衣厂、床号或款式编号与构建账单；"
+                        + "仍可修改工作类型、基础数量、工单日期和认领倍数");
+            }
+        }
+        if (wasManualCovered) {
+            if (linkedRequestChangesIdentity(original, workOrder)) {
+                throw new BizException("该工单已沿用已登记的手工账单，不能修改成衣厂、床号或款式编号与构建账单；"
                         + "仍可修改工作类型、基础数量、工单日期和认领倍数");
             }
         }
@@ -309,6 +337,7 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
         boolean nowMapped = workOrder.getPieceRateId() != null;
         // 账单归属只能由服务端根据明确的 billingAction 变更，不能由请求体直接覆盖。
         workOrder.setBillingParentId(original.getBillingParentId());
+        workOrder.setManualBillId(original.getManualBillId());
 
         // 判重与写入串行化：把原厂与新厂（改厂时两个都锁，按 id 升序）锁住再判重
         lockFactoriesForDuplicateCheck(original.getFactoryId(), workOrder.getFactoryId());
@@ -331,7 +360,8 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
             }
         }
 
-        boolean ownerHasLinked = wasMapped && !wasLinked && countLinkedWorkOrders(original.getId()) > 0;
+        boolean ownerHasLinked = wasMapped && !wasLinked && !wasManualCovered
+                && countLinkedWorkOrders(original.getId()) > 0;
         if (ownerHasLinked) {
             if (changesBillingIdentity(original, workOrder)) {
                 throw new BizException("该工单是共用账单的主工单，已有关联工单；不能修改成衣厂、床号或计费项，"
@@ -341,7 +371,11 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
         if (wasLinked && !BILLING_AUTO.equals(action)) {
             throw new BizException("该工单已与主工单共用工厂账单，沿用现有归属即可，不能再次合并或独立计费");
         }
+        if (wasManualCovered && !BILLING_AUTO.equals(action)) {
+            throw new BizException("该工单已沿用已登记的手工账单，沿用现有归属即可，不能再次合并或独立计费");
+        }
         WorkOrderBillingCandidateDTO linkedCandidate = null;
+        ManualBillCandidateDTO manualCandidate = null;
         boolean demotingOwner = false;
         FactoryBill sharedBill = null;
         if (BILLING_LINK.equals(action)) {
@@ -356,17 +390,38 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
                 demotingOwner = true;
             }
             workOrder.setBillingParentId(linkedCandidate.getWorkOrderId());
-        } else if (BILLING_AUTO.equals(action) && nowMapped && !wasLinked) {
-            List<WorkOrderBillingCandidateDTO> candidates = findBillingCandidates(workOrder, workOrder.getId());
-            if (!candidates.isEmpty()) {
-                throw new BizException(buildBillingChoiceMessage(candidates));
+        } else if (BILLING_USE_MANUAL.equals(action)) {
+            if (wasMapped) {
+                throw new BizException("该工单已有计费归属，不能改挂到其他手工账单");
+            }
+            if (!nowMapped) {
+                throw new BizException("请先选择款式编号与构建账单，才能沿用手工账单");
+            }
+            manualCandidate = resolveManualCandidate(workOrder, linkedManualBillId);
+            workOrder.setManualBillId(manualCandidate.getBillId());
+        } else if (BILLING_AUTO.equals(action) && nowMapped && !wasLinked && !wasManualCovered) {
+            List<WorkOrderBillingCandidateDTO> autoCandidates = findBillingCandidates(workOrder, workOrder.getId());
+            if (wasMapped) {
+                if (!autoCandidates.isEmpty()) {
+                    throw new BizException(buildBillingChoiceMessage(autoCandidates));
+                }
+            } else {
+                List<ManualBillCandidateDTO> manualCandidates = factoryBillService.findMatchingManualBills(workOrder);
+                if (!autoCandidates.isEmpty() || manualCandidates.size() > 1) {
+                    throw new BizException(buildAvailableBillingChoiceMessage(autoCandidates, manualCandidates));
+                }
+                if (manualCandidates.size() == 1) {
+                    // 补单找到唯一已登记手工账单：挂到它上面，原账单数量、金额、结算状态全部保留。
+                    manualCandidate = manualCandidates.get(0);
+                    workOrder.setManualBillId(manualCandidate.getBillId());
+                }
             }
         }
         if (wasLinked) {
             sharedBill = requireSharedBill(original.getBillingParentId());
         }
 
-        if (wasMapped && !wasLinked && !demotingOwner) {
+        if (wasMapped && !wasLinked && !wasManualCovered && !demotingOwner) {
             // 先锁住来源账单再改床/工单：已结清时提前拒绝；并发结清要等本事务结束才可继续
             factoryBillService.lockEditableAutoBill(original, workOrder);
         }
@@ -401,8 +456,20 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
                             + " 共用工厂账单（¥" + linkedCandidate.getBillAmount().toPlainString()
                             + "），只按主工单一张数量计费，本次不重复生成账单", linkedCandidate.getBillId());
                 }
+                if (manualCandidate != null) {
+                    if (oldBatchId != null && !oldBatchId.equals(batchId)) {
+                        batchService.deleteIfEmpty(oldBatchId);
+                    }
+                    return Result.ok("工单已更新，已沿用已登记的手工账单 #" + manualCandidate.getBillId()
+                            + "（¥" + manualCandidate.getBillAmount().toPlainString()
+                            + "），不新增、不重算账单，只记录生产、认领和款式，本次不重复计费",
+                            manualCandidate.getBillId());
+                }
                 // 历史工单第一次选择计价项时，为这一张工单补生成对应账单
                 backfilledBill = factoryBillService.createAutoBillForWorkOrder(workOrder);
+            } else if (wasManualCovered) {
+                return Result.ok("工单已更新，继续沿用已登记的手工账单 #" + original.getManualBillId()
+                        + "，原账单数量、金额及收付款记录保持不变，本工单不重复计费", original.getManualBillId());
             } else if (wasLinked) {
                 return Result.ok("工单已更新，继续与工单 #" + original.getBillingParentId()
                         + " 共用工厂账单（¥" + sharedBill.getBill().toPlainString()
@@ -586,6 +653,17 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
                         + "工作类型、数量、倍数或计费项不再相同，请重新核对后再选择"));
     }
 
+    private ManualBillCandidateDTO resolveManualCandidate(JobWorkOrder target, Integer linkedManualBillId) {
+        if (ObjectUtil.isNull(linkedManualBillId)) {
+            throw new BizException("请选择要沿用的已登记手工账单");
+        }
+        return factoryBillService.findMatchingManualBills(target).stream()
+                .filter(candidate -> Objects.equals(candidate.getBillId(), linkedManualBillId))
+                .findFirst()
+                .orElseThrow(() -> new BizException("所选手工账单已失效，或与本工单的工厂、床号、款式、"
+                        + "计费项或日期不再匹配，请重新核对后再选择"));
+    }
+
     private String buildBillingChoiceMessage(List<WorkOrderBillingCandidateDTO> candidates) {
         String detail = candidates.stream()
                 .map(candidate -> "工单 #" + candidate.getWorkOrderId() + "（账单 #" + candidate.getBillId()
@@ -593,6 +671,33 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
                 .collect(Collectors.joining("、"));
         return "发现已有相同工单生成了自动账单：" + detail
                 + "。请选择「共用已有账单」或「独立计费」后再保存，避免重复生成账单";
+    }
+
+    private String buildAvailableBillingChoiceMessage(List<WorkOrderBillingCandidateDTO> autoCandidates,
+                                                       List<ManualBillCandidateDTO> manualCandidates) {
+        if (manualCandidates.isEmpty()) {
+            // 保留原来的自动账单共用提示，避免改变已有交互和用户预期。
+            return buildBillingChoiceMessage(autoCandidates);
+        }
+        if (autoCandidates.isEmpty()) {
+            String detail = manualCandidates.stream()
+                    .map(candidate -> "手工账单 #" + candidate.getBillId() + "（" + candidate.getBillDate()
+                            + "，¥" + candidate.getBillAmount().toPlainString() + "）")
+                    .collect(Collectors.joining("、"));
+            return "发现多张可沿用的已登记手工账单：" + detail
+                    + "。请选择具体沿用哪一张已登记账单后再保存，避免重复计费";
+        }
+        List<String> details = new ArrayList<>();
+        for (WorkOrderBillingCandidateDTO candidate : autoCandidates) {
+            details.add("工单 #" + candidate.getWorkOrderId() + " 的自动账单 #" + candidate.getBillId()
+                    + "（" + candidate.getBillDate() + "，¥" + candidate.getBillAmount().toPlainString() + "）");
+        }
+        for (ManualBillCandidateDTO candidate : manualCandidates) {
+            details.add("已登记手工账单 #" + candidate.getBillId()
+                    + "（" + candidate.getBillDate() + "，¥" + candidate.getBillAmount().toPlainString() + "）");
+        }
+        return "发现多张可复用的已有账单：" + String.join("、", details)
+                + "。请选择具体沿用哪一张已有账单后再保存，避免重复计费";
     }
 
     /**
@@ -624,6 +729,9 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
         }
         if (BILLING_SEPARATE.equalsIgnoreCase(billingAction.trim())) {
             return BILLING_SEPARATE;
+        }
+        if (BILLING_USE_MANUAL.equalsIgnoreCase(billingAction.trim())) {
+            return BILLING_USE_MANUAL;
         }
         throw new BizException("账单处理方式不正确，请刷新页面后重试");
     }
@@ -660,11 +768,37 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
     @Override
     @Transactional(readOnly = true)
     public Result<Object> queryBillingLinkCandidates(JobWorkOrder workOrder) {
+        if (!prepareBillingQuery(workOrder)) {
+            return Result.ok(new ArrayList<WorkOrderBillingCandidateDTO>());
+        }
+        return Result.ok(findBillingCandidates(workOrder, workOrder.getId()));
+    }
+
+    /**
+     * 补单或变更计费项前，同时查自动账单候选和匹配的已登记手工账单。
+     * 两类分开返回，前端才能让用户明确选择；本方法只读，不挂接、不生成、不修改任何账单。
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public Result<Object> queryBillingOptions(JobWorkOrder workOrder) {
+        WorkOrderBillingOptionsDTO options = new WorkOrderBillingOptionsDTO();
+        if (!prepareBillingQuery(workOrder)) {
+            return Result.ok(options);
+        }
+        options.setAutoCandidates(findBillingCandidates(workOrder, workOrder.getId()));
+        options.setManualCandidates(factoryBillService.findMatchingManualBills(workOrder));
+        return Result.ok(options);
+    }
+
+    /**
+     * 规范化查询参数并解析款式、计费项。返回 false 表示工单尚未选择计费项，此时没有可复用账单。
+     */
+    private boolean prepareBillingQuery(JobWorkOrder workOrder) {
         if (workOrder == null || ObjectUtil.isNull(workOrder.getFactoryId())) {
             throw new BizException("请选择成衣厂");
         }
         if (ObjectUtil.isNull(workOrder.getPieceRateId())) {
-            return Result.ok(new ArrayList<WorkOrderBillingCandidateDTO>());
+            return false;
         }
         if (ObjectUtil.isNull(workOrder.getQuantity()) || workOrder.getQuantity() <= 0) {
             throw new BizException("数量必须大于 0");
@@ -674,7 +808,7 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
         workOrder.setClaimMultiplier(claimMultiplier);
         workOrder.setNumber(StrUtil.trim(workOrder.getNumber()));
         applyActiveRateMapping(workOrder);
-        return Result.ok(findBillingCandidates(workOrder, workOrder.getId()));
+        return true;
     }
 
     /**
@@ -716,7 +850,7 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
                     + " 条认领记录，不能直接删除；请先撤销认领");
         }
 
-        if (workOrder.getBillingParentId() == null) {
+        if (workOrder.getBillingParentId() == null && workOrder.getManualBillId() == null) {
             long linkedCount = countLinkedWorkOrders(workOrder.getId());
             if (linkedCount > 0) {
                 throw new BizException("该工单是共用账单的主工单，还有 " + linkedCount
@@ -725,7 +859,7 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
             // 主工单删除时一并撤销自己的自动账单（已结清或已计入结算单会被拒绝）；手工账单不会被误删
             factoryBillService.deleteAutoBillForWorkOrder(workOrder);
         }
-        // 关联工单只记录生产与款式，不拥有账单，删除它不会删除或改变主账单。
+        // 关联工单/沿用手工账单的工单只记录生产与款式，不拥有账单，删除它不会删除或改变原账单。
 
         if (!removeById(id)) {
             throw new BizException("删除工单失败：该工单不存在或已被删除");
