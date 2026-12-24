@@ -105,7 +105,20 @@
         ) t
         left join factory_bill fb on fb.work_order_id = coalesce(t.billing_parent_id, t.id) and fb.flag = 0
         left join factory_bill mb on mb.id = t.manual_bill_id and mb.flag = 0
-        order by t.created_date desc, t.factory_name collate utf8mb4_zh_0900_as_cs asc, t.number asc, t.id desc
+        <!-- 日期排序必须作用在筛选后的全部工单上，且早于分页；方向由服务层白名单归一化。
+             同一天仍沿用默认的厂名→床号→工单ID顺序，分页边界稳定。 -->
+        order by
+        <choose>
+            <when test="sortField != null and sortField.equals('createdDate') and sortOrder != null and sortOrder.equals('asc')">
+                t.created_date asc, t.factory_name collate utf8mb4_zh_0900_as_cs asc, t.number asc, t.id desc
+            </when>
+            <when test="sortField != null and sortField.equals('createdDate') and sortOrder != null and sortOrder.equals('desc')">
+                t.created_date desc, t.factory_name collate utf8mb4_zh_0900_as_cs asc, t.number asc, t.id desc
+            </when>
+            <otherwise>
+                t.created_date desc, t.factory_name collate utf8mb4_zh_0900_as_cs asc, t.number asc, t.id desc
+            </otherwise>
+        </choose>
     </select>
 
     <!-- 底部合计：按当前筛选条件统计全部工单，不受分页影响 -->

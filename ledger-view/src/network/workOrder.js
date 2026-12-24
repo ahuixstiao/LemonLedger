@@ -38,7 +38,9 @@ export function queryWorkOrderList(
   currentPage,
   pageSize,
   flag = 0,
-  claimStatus
+  claimStatus,
+  sortField,
+  sortOrder
 ) {
   return request({
     url: '/emp/workOrder',
@@ -52,7 +54,9 @@ export function queryWorkOrderList(
       currentPage,
       pageSize,
       flag,
-      claimStatus
+      claimStatus,
+      sortField,
+      sortOrder
     }
   })
 }

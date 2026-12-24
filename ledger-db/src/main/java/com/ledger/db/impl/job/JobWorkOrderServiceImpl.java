@@ -115,6 +115,9 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
      * @param currentPage 当前页
      * @param pageSize 每页条数
      * @param flag 逻辑标识
+     * @param claimStatus 认领状态
+     * @param sortField 排序字段（仅支持 createdDate）
+     * @param sortOrder 排序方向（asc / desc）
      * @return 分页后的工单列表
      */
     @Override
@@ -129,8 +132,19 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
             Integer currentPage,
             Integer pageSize,
             Integer flag,
-            Integer claimStatus
+            Integer claimStatus,
+            String sortField,
+            String sortOrder
     ) {
+        // 只开放服务端明确支持的排序维度，绝不把请求参数拼入 SQL。
+        String normalizedField = "createdDate".equalsIgnoreCase(sortField == null ? null : sortField.trim())
+                ? "createdDate" : null;
+        String normalizedOrder = "asc".equalsIgnoreCase(sortOrder == null ? null : sortOrder.trim()) ? "asc"
+                : "desc".equalsIgnoreCase(sortOrder == null ? null : sortOrder.trim()) ? "desc" : null;
+        if (normalizedField == null || normalizedOrder == null) {
+            normalizedField = null;
+            normalizedOrder = null;
+        }
         Page<JobWorkOrderDTO> page = jobWorkOrderMapper.selectWorkOrderListByCondition(
                 new Page<>(currentPage, pageSize),
                 factoryId,
@@ -140,7 +154,9 @@ public class JobWorkOrderServiceImpl extends LedgerServiceImpl<JobWorkOrderMappe
                 startDate,
                 endDate,
                 flag,
-                claimStatus
+                claimStatus,
+                normalizedField,
+                normalizedOrder
         );
 
         return Result.ok(page);

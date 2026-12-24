@@ -30,6 +30,9 @@ public class EmpJobWorkOrderController {
 
     /**
      * 按条件分页查询工单列表
+     *
+     * @param sortField 排序字段（可选，仅支持 createdDate）
+     * @param sortOrder 排序方向（可选，asc / desc；未成对传入时回退默认顺序）
      */
     @GetMapping
     public Result<Object> queryWorkOrderList(
@@ -42,11 +45,13 @@ public class EmpJobWorkOrderController {
             @RequestParam(required = false, defaultValue = "1") Integer currentPage,
             @RequestParam(required = false, defaultValue = "10") Integer pageSize,
             @RequestParam(required = false, defaultValue = "0") Integer flag,
-            @RequestParam(required = false) Integer claimStatus
+            @RequestParam(required = false) Integer claimStatus,
+            @RequestParam(required = false) String sortField,
+            @RequestParam(required = false) String sortOrder
     ) {
         return jobWorkOrderService.queryWorkOrderListByCondition(
                 factoryId, number, styleNumber, categoryId,
-                startDate, endDate, currentPage, pageSize, flag, claimStatus
+                startDate, endDate, currentPage, pageSize, flag, claimStatus, sortField, sortOrder
         );
     }
 

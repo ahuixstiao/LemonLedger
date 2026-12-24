@@ -16,6 +16,8 @@ public interface IJobWorkOrderService extends IService<JobWorkOrder> {
 
     /**
      * 按条件分页查询工单列表
+     *
+     * <p>sortField / sortOrder 仅用于按工单日期全局排序；为空或非法时沿用默认顺序。</p>
      */
     Result<Object> queryWorkOrderListByCondition(
             Integer factoryId,
@@ -27,7 +29,9 @@ public interface IJobWorkOrderService extends IService<JobWorkOrder> {
             Integer currentPage,
             Integer pageSize,
             Integer flag,
-            Integer claimStatus
+            Integer claimStatus,
+            String sortField,
+            String sortOrder
     );
 
     /**

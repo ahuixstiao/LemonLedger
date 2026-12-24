@@ -59,6 +59,7 @@
         fit
         highlight-current-row
         :empty-text="emptyText"
+        @sort-change="$emit('sort-change', $event)"
       >
       <el-table-column label="认领" align="center" width="76">
         <template #default="scope">
@@ -106,7 +107,7 @@
           <span v-else class="status-pill is-remaining">{{ formatNumber(scope.row.remainQuantity) }}</span>
         </template>
       </el-table-column>
-      <el-table-column prop="createdDate" label="日期" align="center" min-width="104" sortable show-overflow-tooltip>
+      <el-table-column prop="createdDate" label="日期" align="center" min-width="104" sortable="custom" show-overflow-tooltip>
         <template #default="scope">
           <span class="date-cell">{{ formatDate(scope.row.createdDate) }}</span>
         </template>
@@ -162,7 +163,7 @@ const props = defineProps({
   emptyText: { type: String, default: "还没有记录" }
 })
 
-defineEmits(['claim', 'edit', 'delete', 'query', 'update:currentPage', 'update:pageSize'])
+defineEmits(['claim', 'edit', 'delete', 'query', 'sort-change', 'update:currentPage', 'update:pageSize'])
 
 const sumBy = prop =>
   props.tableData.reduce((sum, row) => sum + (Number(row[prop]) || 0), 0)

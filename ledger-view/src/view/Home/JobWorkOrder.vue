@@ -36,6 +36,7 @@
           @update:currentPage="val => (data.currentPage = val)"
           @update:pageSize="val => (data.pageSize = val)"
           @query="fetchWorkOrderList"
+          @sort-change="handleWorkOrderSortChange"
           @claim="openClaimDialog"
           @edit="openEditWorkOrderDialog"
           @delete="removeWorkOrder"
@@ -453,6 +454,9 @@ const data = reactive({
   categoryId: '',
   // 认领状态：'' 全部 / 1 未认领 / 2 认领中 / 3 已认满
   claimStatus: '',
+  // 日期列走后端对全部筛选结果排序，其他列仍保留当前页本地排序。
+  sortField: '',
+  sortOrder: '',
   currentPage: 1,
   pageSize: 10,
   total: 0,
@@ -770,6 +774,22 @@ const syncClaimModeWithEmployee = () => {
   claimFormModel.modeId = employee?.modeId ?? ''
 }
 
+/**
+ * 日期排序影响整个筛选结果，交由后端在分页前处理；升降序与清除排序都会回第一页。
+ * 切到其他本地排序列时先清掉服务端日期排序，让表格按所选列排当前页。
+ */
+const handleWorkOrderSortChange = ({ prop, order }) => {
+  const nextOrder = prop === 'createdDate'
+    ? (order === 'ascending' ? 'asc' : order === 'descending' ? 'desc' : '')
+    : ''
+  const nextField = nextOrder ? 'createdDate' : ''
+  if (data.sortField === nextField && data.sortOrder === nextOrder) return
+  data.sortField = nextField
+  data.sortOrder = nextOrder
+  data.currentPage = 1
+  fetchWorkOrderList()
+}
+
 const fetchWorkOrderList = async () => {
   const { data: res } = await queryWorkOrderList(
     data.factoryId,
@@ -781,7 +801,9 @@ const fetchWorkOrderList = async () => {
     data.currentPage,
     data.pageSize,
     0,
-    data.claimStatus || undefined
+    data.claimStatus || undefined,
+    data.sortField || undefined,
+    data.sortOrder || undefined
   )
 
   if (res.status !== 200) {

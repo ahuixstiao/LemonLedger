@@ -29,7 +29,9 @@ public interface JobWorkOrderMapper extends BaseMapper<JobWorkOrder> {
             @Param("startDate") String startDate,
             @Param("endDate") String endDate,
             @Param("flag") Integer flag,
-            @Param("claimStatus") Integer claimStatus
+            @Param("claimStatus") Integer claimStatus,
+            @Param("sortField") String sortField,
+            @Param("sortOrder") String sortOrder
     );
 
     JobWorkOrderSummaryDTO selectWorkOrderSummary(
