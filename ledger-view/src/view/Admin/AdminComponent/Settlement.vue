@@ -105,17 +105,16 @@
         </template>
       </el-table>
 
-      <div class="pager-row front-pager">
-        <el-pagination
-          background
-          :current-page="data.currentPage"
-          :page-size="data.pageSize"
-          :page-sizes="[10, 20, 50]"
-          :total="data.total"
-          layout="total, sizes, prev, pager, next, jumper"
-          @current-change="handlePageChange"
-          @size-change="handleSizeChange" />
-      </div>
+      <PaginationBar
+        v-model:current-page="data.currentPage"
+        v-model:page-size="data.pageSize"
+        :total="data.total"
+        :page-sizes="[10, 20, 50]"
+        layout="total, sizes, prev, pager, next, jumper"
+        front
+        @current-change="fetchList"
+        @size-change="handleSizeChange"
+      />
     </div>
 
     <!-- 明细 -->
@@ -307,6 +306,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import AdminPageHeader from '../AdminPageHeader.vue'
+import PaginationBar from '../../../components/PaginationBar.vue'
 import { useFilterAutoQuery } from '../../../base/autoQuery.js'
 import { confirmDelete, formatMoney, formatNumber, formatDate } from '../adminShared.js'
 import {
@@ -491,13 +491,7 @@ function handleReset() {
   fetchList()
 }
 
-function handlePageChange(page) {
-  data.currentPage = page
-  fetchList()
-}
-
-function handleSizeChange(size) {
-  data.pageSize = size
+function handleSizeChange() {
   data.currentPage = 1
   fetchList()
 }

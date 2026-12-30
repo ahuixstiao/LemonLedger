@@ -129,16 +129,11 @@
       </el-table>
     </div>
 
-    <div class="pager-row">
-      <el-pagination
-        background
-        :total="filteredData.length"
-        v-model:current-page="data.currentPage"
-        v-model:page-size="data.pageSize"
-        :page-sizes="[10, 20, 50, 100]"
-        layout="total, sizes, prev, pager, next"
-      />
-    </div>
+    <PaginationBar
+      v-model:current-page="data.currentPage"
+      v-model:page-size="data.pageSize"
+      :total="filteredData.length"
+    />
   </div>
 </template>
 
@@ -146,6 +141,7 @@
 import { computed, onMounted, reactive } from 'vue'
 import { ElMessage } from 'element-plus'
 import AdminPageHeader from '../AdminPageHeader.vue'
+import PaginationBar from '../../../components/PaginationBar.vue'
 import { useFilterAutoQuery } from '../../../base/autoQuery.js'
 import { formatMoney, formatNumber } from '../adminShared.js'
 import { queryBillReconcile, queryAdminFactoryList } from '../../../network/admin/index.js'

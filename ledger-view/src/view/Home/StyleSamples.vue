@@ -72,20 +72,17 @@
         </div>
       </div>
 
-      <div v-if="data.total > 0" class="pager-row front-pager">
-        <el-pagination
-          background
-          :total="data.total"
-          :current-page="data.currentPage"
-          :page-size="data.pageSize"
-          :page-sizes="[10, 20, 50]"
-          :layout="data.isNarrow ? 'prev, pager, next' : 'total, sizes, prev, pager, next'"
-          @update:current-page="val => (data.currentPage = val)"
-          @update:page-size="val => (data.pageSize = val)"
-          @current-change="fetchSampleList"
-          @size-change="fetchSampleList"
-        />
-      </div>
+      <PaginationBar
+        v-if="data.total > 0"
+        front
+        v-model:current-page="data.currentPage"
+        v-model:page-size="data.pageSize"
+        :total="data.total"
+        :page-sizes="[10, 20, 50]"
+        :mobile="data.isNarrow"
+        @current-change="fetchSampleList"
+        @size-change="fetchSampleList"
+      />
     </div>
   </FrontShell>
 </template>
@@ -95,6 +92,7 @@ import { reactive, watch, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Search } from '@element-plus/icons-vue'
 import FrontShell from './HomeComponent/FrontShell.vue'
+import PaginationBar from '../../components/PaginationBar.vue'
 import { queryFactoryList, queryStyleSampleList } from '../../network/factory.js'
 
 const data = reactive({

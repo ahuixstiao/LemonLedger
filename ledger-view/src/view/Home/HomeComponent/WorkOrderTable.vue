@@ -129,20 +129,18 @@
       </div>
     </template>
 
-    <div class="pager-row front-pager">
-      <el-pagination
-        background
-        :total="total"
-        :current-page="currentPage"
-        :page-size="pageSize"
-        :page-sizes="[5, 10, 20, 50, 100]"
-        :layout="mobile ? 'prev, pager, next' : 'total, sizes, prev, pager, next'"
-        @update:current-page="val => $emit('update:currentPage', val)"
-        @update:page-size="val => $emit('update:pageSize', val)"
-        @current-change="$emit('query')"
-        @size-change="$emit('query')"
-      />
-    </div>
+    <PaginationBar
+      front
+      :total="total"
+      :current-page="currentPage"
+      :page-size="pageSize"
+      :page-sizes="[5, 10, 20, 50, 100]"
+      :mobile="mobile"
+      @update:current-page="$emit('update:currentPage', $event)"
+      @update:page-size="$emit('update:pageSize', $event)"
+      @current-change="$emit('query')"
+      @size-change="$emit('query')"
+    />
   </div>
 </template>
 
@@ -151,6 +149,7 @@ import { computed } from 'vue'
 import { formatDate, formatMoney, formatNumber } from '../../Admin/adminShared.js'
 import CategoryTag from './CategoryTag.vue'
 import RecordActions from './RecordActions.vue'
+import PaginationBar from '../../../components/PaginationBar.vue'
 
 const props = defineProps({
   tableData: { type: Array, default: () => [] },

@@ -61,18 +61,14 @@
       </el-table>
     </div>
 
-    <div class="pager-row">
-      <el-pagination
-        background
-        :total="data.total"
-        v-model:current-page="data.currentPage"
-        v-model:page-size="data.pageSize"
-        :page-sizes="[10, 20, 50]"
-        layout="total, sizes, prev, pager, next"
-        @current-change="fetchList"
-        @size-change="onSizeChange"
-      />
-    </div>
+    <PaginationBar
+      v-model:current-page="data.currentPage"
+      v-model:page-size="data.pageSize"
+      :total="data.total"
+      :page-sizes="[10, 20, 50]"
+      @current-change="fetchList"
+      @size-change="onSizeChange"
+    />
 
     <el-dialog v-model="data.dialogVisible" title="添加工作类型" width="400px">
       <el-form ref="formRef" :model="formModel" :rules="rules" label-position="top">
@@ -94,6 +90,7 @@ import { ElMessage } from 'element-plus'
 import { Search } from '@element-plus/icons-vue'
 import { useFilterAutoQuery } from '../../../base/autoQuery.js'
 import AdminPageHeader from '../AdminPageHeader.vue'
+import PaginationBar from '../../../components/PaginationBar.vue'
 import { confirmDelete, formatDate } from '../adminShared.js'
 import {
   saveJobCategory,

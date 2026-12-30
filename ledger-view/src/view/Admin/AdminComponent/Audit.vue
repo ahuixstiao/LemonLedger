@@ -83,18 +83,14 @@
       </el-table>
     </div>
 
-    <div class="pager-row">
-      <el-pagination
-        v-model:current-page="data.currentPage"
-        v-model:page-size="data.pageSize"
-        :total="data.total"
-        :page-sizes="[20, 50, 100]"
-        layout="total, sizes, prev, pager, next"
-        background
-        @current-change="fetchList"
-        @size-change="onSizeChange"
-      />
-    </div>
+    <PaginationBar
+      v-model:current-page="data.currentPage"
+      v-model:page-size="data.pageSize"
+      :total="data.total"
+      :page-sizes="[20, 50, 100]"
+      @current-change="fetchList"
+      @size-change="onSizeChange"
+    />
 
     <el-dialog v-model="data.detailVisible" title="审计记录详情" width="860px" append-to-body>
       <template v-if="data.detail">
@@ -123,6 +119,7 @@
 import { onMounted, reactive } from 'vue'
 import { ElMessage } from 'element-plus'
 import AdminPageHeader from '../AdminPageHeader.vue'
+import PaginationBar from '../../../components/PaginationBar.vue'
 import { queryAuditLogs } from '../../../network/admin/audit.js'
 
 const data = reactive({

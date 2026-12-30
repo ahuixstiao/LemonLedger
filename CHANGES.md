@@ -433,3 +433,10 @@
 - **自动化与实库接口**：最终源码 `mvn -q test` 共 69 项单元测试通过，0 失败/错误/跳过；新增 `JobWorkOrderServiceImplDateSortTest` 8 项，覆盖默认顺序、升序、降序、大小写及空白归一化、非法字段（含 SQL 注入样式文本）、非法方向、缺字段或缺方向回退。最终镜像上隔离真实 API 回归 14/14 通过并恢复基线：默认最近 30 天共 300 条、30 页，升序与降序均逐页拉取并与 MySQL 独立排序结果逐条比对，日期单调方向、最早/最晚日期位置、重复日期稳定次序、筛选成衣厂后仍全局排序、首末页边界、默认及非法参数兼容均通过，无临时数据残留。
 - **真实 Edge 回归**：最终镜像上浏览器回归 11/11 通过，脚本和控制台错误 0。实测首屏默认顺序不变；第一次点日期仅发一次 `createdDate=asc` 请求并回第 1 页，页面日期为全局最早的 2026-11-25；第二次发 `createdDate=desc`，页面切到全局最新的 2026-12-21；降序翻到第 2 页仍携带日期排序且日期不倒退；切到厂名后日期箭头清除且恢复本地列排序，再回日期按升序→降序流转，清除后请求不带排序参数且恢复默认。升序下输入床号筛选的请求保留 `createdDate+asc` 并回到第 1 页，结果正确；前端 390px 手机卡片视图及横向布局未受影响。过程报告与截图属于本地测试产物，不纳入提交。
 - **发布**：无数据库表或数据变更。`docker-compose.yml` 同步至 `794862853/lemonledger:2.52`，已重新打包前端静态资源、构建后端镜像并强制重建应用容器，最终本地镜像与运行容器：`sha256:62f3059ba6905e40a9f1b82ad5bcd76db706e249aa6f52e44b0f1fbe288f350f`。接口和 Edge 验收均在最终镜像上完成。已推送 Docker Hub，registry digest 与本地镜像、运行容器一致：`sha256:62f3059ba6905e40a9f1b82ad5bcd76db706e249aa6f52e44b0f1fbe288f350f`。
+
+## 78. 抽取统一分页条组件 PaginationBar（2026-12-30）
+
+- **新增共用组件**：`ledger-view/src/components/PaginationBar.vue` 统一封装 `.pager-row` 外层和 Element Plus 分页条，支持 `v-model:current-page`、`v-model:page-size`、`total`、`page-sizes`、`layout`、`mobile`、`front`；默认带 `background`、`layout="total, sizes, prev, pager, next"`、`page-sizes=[10, 20, 50, 100]`，自动转发 `update:*`、`current-change`、`size-change` 事件。前台样式通过 `front` 保留 `.front-pager`，窄屏通过 `mobile` 切换为 `prev, pager, next`。
+- **17 个页面全部切换**：后台 14 个页面（审核日志、员工、员工排行、成衣厂账单、成衣厂列表、成衣厂计件单价、成衣厂款式、毛利、工作类型、工作方式、员工计件单价、模具费、对账、货款结算）和前台 3 处（HomeTable、WorkOrderTable、StyleSamples）均改用 `PaginationBar`，全项目除组件本身外不再直接写 `el-pagination`。各页原有 `page-sizes`、分页布局、前台 `front-pager` 样式和事件逻辑保持不变；Settlement 删除冗余的 `handlePageChange`，分页改由 `v-model` 同步。
+- **文档**：`docs/UI-PAGE-TEMPLATE.md` 的共用件清单、后台骨架示例与分页约定同步改为 `PaginationBar`。
+- **验证**：`npm run build` 成功，`git diff --check` 通过；本机 8080 静态前端冒烟通过（首页、工单、样衣列表的翻页/切换条数请求正确，桌面与移动端布局正常，控制台错误 0）。纯前端改动，无需重建后端镜像。

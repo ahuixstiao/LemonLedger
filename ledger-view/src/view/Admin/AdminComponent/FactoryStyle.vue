@@ -95,18 +95,14 @@
       </el-table>
     </div>
 
-    <div class="pager-row">
-      <el-pagination
-        v-model:current-page="data.currentPage"
-        v-model:page-size="data.pageSize"
-        :total="data.total"
-        :page-sizes="[10, 20, 50]"
-        layout="total, sizes, prev, pager, next"
-        background
-        @current-change="fetchStyleList"
-        @size-change="onSizeChange"
-      />
-    </div>
+    <PaginationBar
+      v-model:current-page="data.currentPage"
+      v-model:page-size="data.pageSize"
+      :total="data.total"
+      :page-sizes="[10, 20, 50]"
+      @current-change="fetchStyleList"
+      @size-change="onSizeChange"
+    />
 
     <input
       ref="styleImageUploadInputRef"
@@ -152,6 +148,7 @@ import { nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Plus, Search } from '@element-plus/icons-vue'
 import AdminPageHeader from '../AdminPageHeader.vue'
+import PaginationBar from '../../../components/PaginationBar.vue'
 import { useFilterAutoQuery } from '../../../base/autoQuery.js'
 import { getUploadErrorMessage, UPLOAD_MAX_SIZE_BYTES, UPLOAD_TOO_LARGE_MESSAGE } from '../../../base/upload.js'
 import { confirmDelete, formatDate, formatNumber } from '../adminShared.js'

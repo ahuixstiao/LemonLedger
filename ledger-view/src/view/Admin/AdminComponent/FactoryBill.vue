@@ -159,18 +159,13 @@
       </el-table>
     </div>
 
-    <div class="pager-row">
-      <el-pagination
-        background
-        :total="data.total"
-        v-model:current-page="data.currentPage"
-        v-model:page-size="data.pageSize"
-        :page-sizes="[10, 20, 50, 100]"
-        layout="total, sizes, prev, pager, next"
-        @current-change="fetchFactoryBillList"
-        @size-change="onSizeChange"
-      />
-    </div>
+    <PaginationBar
+      v-model:current-page="data.currentPage"
+      v-model:page-size="data.pageSize"
+      :total="data.total"
+      @current-change="fetchFactoryBillList"
+      @size-change="onSizeChange"
+    />
 
     <!-- 添加或编辑成衣厂账单 -->
     <el-dialog
@@ -339,6 +334,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Lock, Plus, Search, TrendCharts } from '@element-plus/icons-vue'
 import { useTransition } from '@vueuse/core'
 import AdminPageHeader from '../AdminPageHeader.vue'
+import PaginationBar from '../../../components/PaginationBar.vue'
 import { useFilterAutoQuery } from '../../../base/autoQuery.js'
 import { confirmDelete, formatDate, formatMoney, formatNumber } from '../adminShared.js'
 import { recentDateRange } from '../../../base/dateRange.js'

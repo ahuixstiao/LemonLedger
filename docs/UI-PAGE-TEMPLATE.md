@@ -7,7 +7,7 @@
 | 后台 | `ledger-view/src/view/Admin/AdminComponent/FactoryStyle.vue` | `src/view/Admin/Admin.vue`（左侧菜单 + 顶栏） |
 | 前台 | `ledger-view/src/view/Home/Home.vue` | `src/view/Home/HomeComponent/FrontShell.vue`（顶部导航） |
 
-共用件：`AdminPageHeader.vue`、`AdminComponent/adminShared.js`（`formatMoney` / `formatNumber` / `formatDate` / `confirmDelete`）、`AdminComponent/factoryCrudShared.js`（弹窗增删改）、`src/base/dialogShortcuts.js`（Ctrl+Enter / Esc / Alt+A）、`src/base/submitKey.js`（提交幂等）。
+共用件：`AdminPageHeader.vue`、`src/components/PaginationBar.vue`（统一分页条）、`AdminComponent/adminShared.js`（`formatMoney` / `formatNumber` / `formatDate` / `confirmDelete`）、`AdminComponent/factoryCrudShared.js`（弹窗增删改）、`src/base/dialogShortcuts.js`（Ctrl+Enter / Esc / Alt+A）、`src/base/submitKey.js`（提交幂等）。
 
 ---
 
@@ -49,11 +49,9 @@
       </el-table>
     </div>
 
-    <div class="pager-row">
-      <el-pagination v-model:current-page="data.currentPage" v-model:page-size="data.pageSize"
-        :total="data.total" :page-sizes="[10, 20, 50]" layout="total, sizes, prev, pager, next"
-        background @current-change="fetchList" @size-change="onSizeChange" />
-    </div>
+    <PaginationBar v-model:current-page="data.currentPage" v-model:page-size="data.pageSize"
+      :total="data.total" :page-sizes="[10, 20, 50]"
+      @current-change="fetchList" @size-change="onSizeChange" />
 
     <el-dialog v-model="data.editDialogVisible" :title="…" width="420px">
       <el-form ref="formRef" :model="form" :rules="rules" label-position="top">…</el-form>
@@ -68,6 +66,8 @@
 ```
 
 前台列表里的「工作类型」统一用 `view/Home/HomeComponent/CategoryTag.vue`（`:name="row.category"`），按工种名固定配色，不要退回 `el-tag type="info"` 的灰底样式。
+
+分页统一用 `src/components/PaginationBar.vue`，不要直接写 `el-pagination`：默认带背景、`layout` 为 `total, sizes, prev, pager, next`、`page-sizes` 缺省 `[10, 20, 50, 100]`；前台页面传 `front`；支持窄屏的页面传 `:mobile`（如 StyleSamples 传 `:mobile="data.isNarrow"`，HomeTable/WorkOrderTable 透传自身的 `mobile`）；需要跳页时传 `layout="total, sizes, prev, pager, next, jumper"`。切换每页条数后，后台查询型页面由页面的 `onSizeChange` 把 `currentPage` 重置为 1 并重新查询。
 
 页面级样式基本不用写：`.admin-page / .admin-page-head / .filter-card / .filter-bar / .table-card / .pager-row / .entity-cell / .status-pill / .money / .num / .muted / .dialog-hotkey-hint` 都在 `src/style.css`。确实要加，只写这个页面独有的（如 `.sync-range`），并放在 `<style scoped>` 里。
 
