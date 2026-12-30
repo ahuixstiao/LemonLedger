@@ -126,7 +126,7 @@
         <span class="money">{{ formatMoney(data.currentSettlement.totalAmount) }}</span>
       </div>
       <el-table :data="data.items" max-height="420" border size="small" class="items-desktop-table">
-        <el-table-column label="日期" min-width="128" align="center">
+        <el-table-column label="账单日期" min-width="128" align="center">
           <template #default="scope">
             <span class="item-date">{{ scope.row.itemDate || '–' }}</span>
           </template>
@@ -139,7 +139,7 @@
             <span class="num">{{ formatNumber(scope.row.quantity) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="单价" min-width="132" align="center">
+        <el-table-column label="计件单价" min-width="132" align="center">
           <template #default="scope">
             <span class="num">{{ priceText(scope.row.price) }}</span>
           </template>

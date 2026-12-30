@@ -91,7 +91,7 @@
 
     <div class="table-card">
       <el-table height="100%" :data="data.tableData" stripe highlight-current-row empty-text="没有找到账单记录">
-        <el-table-column prop="factoryName" sortable label="厂名" min-width="145" align="center">
+        <el-table-column prop="factoryName" sortable label="成衣厂" min-width="145" align="center">
           <template #default="scope">
             <div class="entity-cell">
               <span class="entity-avatar">{{ (scope.row.factoryName || '?').slice(0, 1) }}</span>
@@ -111,7 +111,7 @@
             <span class="num">{{ formatNumber(scope.row.quantity) }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="bill" sortable label="账单" min-width="130" align="center">
+        <el-table-column prop="bill" sortable label="账单金额" min-width="130" align="center">
           <template #default="scope">
             <span class="money">{{ formatMoney(scope.row.bill) }}</span>
           </template>
@@ -124,7 +124,7 @@
             >{{ scope.row.settlementStatus === 1 ? '已结清' : '未结清' }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="createdDate" sortable label="日期" min-width="105" align="center">
+        <el-table-column prop="createdDate" sortable label="账单日期" min-width="105" align="center">
           <template #default="scope">
             <span class="date-cell">{{ formatDate(scope.row.createdDate) }}</span>
           </template>

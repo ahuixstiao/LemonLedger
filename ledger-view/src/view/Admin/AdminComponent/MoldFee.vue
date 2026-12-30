@@ -47,7 +47,7 @@
 
     <div class="table-card">
       <el-table height="100%" :data="data.tableData" stripe highlight-current-row empty-text="没有找到模具费记录">
-        <el-table-column prop="factoryName" sortable label="厂名" min-width="135" align="center">
+        <el-table-column prop="factoryName" sortable label="成衣厂" min-width="135" align="center">
           <template #default="scope">
             <div class="entity-cell">
               <span class="entity-avatar">{{ (scope.row.factoryName || '?').slice(0, 1) }}</span>

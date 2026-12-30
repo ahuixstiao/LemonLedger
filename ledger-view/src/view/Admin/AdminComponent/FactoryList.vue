@@ -35,7 +35,7 @@
     <div class="table-card">
       <el-table height="100%" :data="data.tableData" stripe highlight-current-row empty-text="没有找到成衣厂">
         <el-table-column prop="id" label="ID" sortable min-width="90" align="center" />
-        <el-table-column label="工厂名称" sortable prop="factoryName" min-width="340" align="center">
+        <el-table-column label="成衣厂" sortable prop="factoryName" min-width="340" align="center">
           <template #default="scope">
             <div class="entity-cell">
               <span class="entity-avatar">{{ (scope.row.factoryName || '?').slice(0, 1) }}</span>

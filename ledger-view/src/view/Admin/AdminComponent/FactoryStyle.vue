@@ -44,7 +44,7 @@
           </template>
         </el-table-column>
         <el-table-column prop="styleNumber" label="款式编号" min-width="180" align="center" />
-        <el-table-column label="已配价工种" width="130" align="center">
+        <el-table-column label="已配价工作类型" width="130" align="center">
           <template #default="scope">
             <el-tooltip
               :content="scope.row.rateSummary || '还没有给这个款式配价'"
@@ -56,13 +56,12 @@
         </el-table-column>
         <el-table-column label="样板图片" width="120" align="center">
           <template #default="scope">
-            <el-image
+            <HoverZoomImage
               v-if="scope.row.imagePath"
               :src="resolveImageUrl(scope.row.imagePath)"
-              :preview-src-list="[resolveImageUrl(scope.row.imagePath)]"
+              alt="样板图片"
               fit="cover"
               class="style-thumb"
-              preview-teleported
             />
             <span v-else class="muted">暂无</span>
           </template>
@@ -149,6 +148,7 @@ import { ElMessage } from 'element-plus'
 import { Plus, Search } from '@element-plus/icons-vue'
 import AdminPageHeader from '../AdminPageHeader.vue'
 import PaginationBar from '../../../components/PaginationBar.vue'
+import HoverZoomImage from '../../../components/HoverZoomImage.vue'
 import { useFilterAutoQuery } from '../../../base/autoQuery.js'
 import { getUploadErrorMessage, UPLOAD_MAX_SIZE_BYTES, UPLOAD_TOO_LARGE_MESSAGE } from '../../../base/upload.js'
 import { confirmDelete, formatDate, formatNumber } from '../adminShared.js'

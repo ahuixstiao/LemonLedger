@@ -7,7 +7,7 @@
 | 后台 | `ledger-view/src/view/Admin/AdminComponent/FactoryStyle.vue` | `src/view/Admin/Admin.vue`（左侧菜单 + 顶栏） |
 | 前台 | `ledger-view/src/view/Home/Home.vue` | `src/view/Home/HomeComponent/FrontShell.vue`（顶部导航） |
 
-共用件：`AdminPageHeader.vue`、`src/components/PaginationBar.vue`（统一分页条）、`AdminComponent/adminShared.js`（`formatMoney` / `formatNumber` / `formatDate` / `confirmDelete`）、`AdminComponent/factoryCrudShared.js`（弹窗增删改）、`src/base/dialogShortcuts.js`（Ctrl+Enter / Esc / Alt+A）、`src/base/submitKey.js`（提交幂等）。
+共用件：`AdminPageHeader.vue`、`src/components/PaginationBar.vue`（统一分页条）、`src/components/HoverZoomImage.vue`（图片悬停放大 + 点击全屏预览）、`AdminComponent/adminShared.js`（`formatMoney` / `formatNumber` / `formatDate` / `confirmDelete`）、`AdminComponent/factoryCrudShared.js`（弹窗增删改）、`src/base/dialogShortcuts.js`（Ctrl+Enter / Esc / Alt+A）、`src/base/submitKey.js`（提交幂等）。
 
 ---
 
@@ -68,6 +68,10 @@
 前台列表里的「工作类型」统一用 `view/Home/HomeComponent/CategoryTag.vue`（`:name="row.category"`），按工种名固定配色，不要退回 `el-tag type="info"` 的灰底样式。
 
 分页统一用 `src/components/PaginationBar.vue`，不要直接写 `el-pagination`：默认带背景、`layout` 为 `total, sizes, prev, pager, next`、`page-sizes` 缺省 `[10, 20, 50, 100]`；前台页面传 `front`；支持窄屏的页面传 `:mobile`（如 StyleSamples 传 `:mobile="data.isNarrow"`，HomeTable/WorkOrderTable 透传自身的 `mobile`）；需要跳页时传 `layout="total, sizes, prev, pager, next, jumper"`。切换每页条数后，后台查询型页面由页面的 `onSizeChange` 把 `currentPage` 重置为 1 并重新查询。
+
+样板图片缩略图使用 `src/components/HoverZoomImage.vue`，传 `src`（必填）、`alt`、`fit` 和页面自己的尺寸样式 class，自动保留点击全屏预览，并在鼠标悬停时于缩略图旁显示 320px 等比例放大图（右侧空间不足会翻到左侧，移出、滚动、窗口缩放或换图即收起，不阻挡鼠标操作）。需要同时浏览多张图传 `previewSrcList`，调整放大图尺寸传 `previewSize`。当前用于成衣厂款式列表、成衣厂计件单价列表与弹窗的样板图片。
+
+表格列名按全后台统一口径：`成衣厂`（不写「厂名」「工厂名称」）、`款式编号`、`工作类型`、`计件单价`、`样板图片`、`账单金额`、`账单日期`、`创建日期`、`状态`、`操作`。有明确业务含义的日期/金额列保留具体名称（如 `导出日期`、`开模日期`、`付款日期`、`床的创建日期`、`费用`）；新增列名先对照已有页面，避免同义不同名。
 
 页面级样式基本不用写：`.admin-page / .admin-page-head / .filter-card / .filter-bar / .table-card / .pager-row / .entity-cell / .status-pill / .money / .num / .muted / .dialog-hotkey-hint` 都在 `src/style.css`。确实要加，只写这个页面独有的（如 `.sync-range`），并放在 `<style scoped>` 里。
 

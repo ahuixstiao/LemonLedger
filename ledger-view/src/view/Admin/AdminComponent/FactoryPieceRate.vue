@@ -46,7 +46,7 @@
 
     <div class="table-card">
       <el-table height="100%" :data="data.tableData" stripe highlight-current-row empty-text="没有找到成衣厂计件单价">
-        <el-table-column prop="factoryName" sortable label="厂名" min-width="190" align="center">
+        <el-table-column prop="factoryName" sortable label="成衣厂" min-width="190" align="center">
           <template #default="scope">
             <div class="entity-cell">
               <span class="entity-avatar">{{ (scope.row.factoryName || '?').slice(0, 1) }}</span>
@@ -65,15 +65,14 @@
             <span class="money">{{ formatMoney(scope.row.price) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="样板" min-width="90" align="center">
+        <el-table-column label="样板图片" min-width="90" align="center">
           <template #default="scope">
-            <el-image
+            <HoverZoomImage
               v-if="scope.row.imagePath"
               :src="resolveImageUrl(scope.row.imagePath)"
-              :preview-src-list="[resolveImageUrl(scope.row.imagePath)]"
+              alt="样板图片"
               fit="cover"
               class="sample-image"
-              preview-teleported
             />
             <span v-else class="muted">暂无</span>
           </template>
@@ -188,13 +187,12 @@
 
         <el-form-item label="样板图片（在「成衣厂款式」里维护）">
           <div class="sample-upload-row">
-            <el-image
+            <HoverZoomImage
               v-if="dialogStyleImage"
               :src="resolveImageUrl(dialogStyleImage)"
-              :preview-src-list="[resolveImageUrl(dialogStyleImage)]"
+              alt="样板图片"
               fit="cover"
               class="sample-image"
-              preview-teleported
             />
             <span v-else class="muted">这个款式还没有图片</span>
           </div>
@@ -218,6 +216,7 @@ import { Search } from '@element-plus/icons-vue'
 import { useFilterAutoQuery } from '../../../base/autoQuery.js'
 import AdminPageHeader from '../AdminPageHeader.vue'
 import PaginationBar from '../../../components/PaginationBar.vue'
+import HoverZoomImage from '../../../components/HoverZoomImage.vue'
 import { confirmDelete, formatDate, formatMoney } from '../adminShared.js'
 import { useDialogShortcuts } from '../../../base/dialogShortcuts.js'
 import { queryFactoryList } from '../../../network/index.js'
