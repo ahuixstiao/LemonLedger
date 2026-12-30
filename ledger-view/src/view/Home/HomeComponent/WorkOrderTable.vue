@@ -22,7 +22,7 @@
             <span class="num">刮胶 {{ formatNumber(row.claimedGlue) }}</span>
             <span class="date-cell">{{ formatDate(row.createdDate) }}</span>
           </div>
-          <div class="m-item__actions">
+          <div v-if="canManage" class="m-item__actions">
             <RecordActions v-if="row.flag === 0" @edit="$emit('edit', row)" @delete="$emit('delete', row)" />
             <span v-else class="readonly-text">不可操作</span>
           </div>
@@ -112,7 +112,7 @@
           <span class="date-cell">{{ formatDate(scope.row.createdDate) }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="操作" align="center" width="168" fixed="right">
+      <el-table-column v-if="canManage" label="操作" align="center" width="168" fixed="right">
         <template #default="scope">
           <RecordActions v-if="scope.row.flag === 0" @edit="$emit('edit', scope.row)" @delete="$emit('delete', scope.row)" />
           <span v-else class="readonly-text">不可操作</span>
@@ -159,6 +159,8 @@ const props = defineProps({
   mobile: { type: Boolean, default: false },
   // 后端按当前筛选条件算好的合计（不受分页影响）
   summary: { type: Object, default: null },
+  // 只有管理员可以编辑/删除；员工仍可查看和认领
+  canManage: { type: Boolean, default: false },
   emptyText: { type: String, default: "还没有记录" }
 })
 

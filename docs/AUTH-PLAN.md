@@ -1,6 +1,6 @@
 # LemonLedger 后台登录鉴权方案（Sa-Token）
 
-> 状态：**已实施并验收通过**（2026-11-29）。用户拍板项：单角色 / 前台不拦 / 初始账号 admin+admin123 / Redis 持久化 / token 7 天 / 暂不做账号管理页。全部 10 项验收实测通过（含重启不丢会话、停用账号拦截、前台不受影响、前端守卫跳转），详见 `CHANGES.md` 第 41 节。部署镜像 2.25，Redis 服务 redis:7-alpine 上线。
+> 状态：**后台登录已实施并验收通过**（2026-11-29）；**2026-12-30 已扩展为员工前台登录 + 角色鉴权**（见第 8 节）。用户拍板项（初始版）：单角色 / 前台不拦 / 初始账号 admin+admin123 / Redis 持久化 / token 7 天 / 暂不做账号管理页。初始版全部 10 项验收实测通过（含重启不丢会话、停用账号拦截、前台不受影响、前端守卫跳转），详见 `CHANGES.md` 第 41 节。部署镜像 2.25，Redis 服务 redis:7-alpine 上线。
 > 框架：Sa-Token v1.46.0（`sa-token-spring-boot-starter` + `sa-token-redis-template`，兼容 Spring Boot 2.7.18 / JDK 17）。
 
 ## 0. 现状盘点（已核对代码）
@@ -194,3 +194,43 @@ public Result<Object> handleNotLogin(NotLoginException e) {
 - **改密页 / 首登强制改密**：`/admin/auth/password` 接口 + 页面（二期）。
 - **账号管理页**：增删/停用/重置密码（用户已确认暂不做，SQL 维护）。
 - **操作日志**：Sa-Token 全局侦听器记录登录/退出事件。
+
+## 8. 2026-12-30 扩展：员工前台登录与角色鉴权
+
+> 需求：给项目首页加上账号密码登录；员工登录后只能查看工单和认领工单，不能编辑、删除；员工账号 `user` / `user000`；鉴权继续使用项目已集成的 Sa-Token，不引入其他鉴权方式。上文第 1–6 节的“单角色 / 前台不拦”为 2026-11-29 初始方案记录，已由本节取代。
+
+### 8.1 角色与权限规则
+
+- `sys_user.role` 正式启用：`admin` = 管理员，`employee` = 前台员工；其他未知角色登录时报错并拒绝。
+- 通过 `SysUserStpInterface` 实现 Sa-Token 的 `StpInterface.getRoleList`，角色来源为 `sys_user.role`（按登录 id 读取，账号停用/删除后角色为空）；角色判断仍由 `StpUtil.checkRole` / `hasRole` 完成。
+- 后台 `/admin/**`：必须登录且为 `admin`；保留 `/admin/auth/login` 及样板图片 `imageView` 接口放行。管理员登录接口额外校验 `admin` 角色，员工不能从后台登录入口登录。
+- 前台 `/emp/**`：必须登录；除 `GET` 外，仅 `POST /emp/job/claim`（认领工单）与 `POST /emp/auth/logout`（退出登录）对 `employee` 放行，其余非 GET 一律要求 `admin`。已登录管理员可正常使用前后台全部接口。
+- 权限判定规则集中在 `AuthPolicy`，由 `SaTokenConfig` 的两段 `SaInterceptor` 调用；未登录 `NotLoginException` 返回 401，无角色 `NotRoleException` 返回 403（HTTP 仍 200，按 `Result.status` 判断）。
+
+### 8.2 账号与迁移
+
+- 新增 `deploy/migrate-0.0.21-employee-auth.sql`，同时更新 `ledger.sql` 的 `sys_user` 表注释及种子数据：保留 `admin` 管理员账号，并幂等插入前台员工账号 `user` / `user000`（BCrypt 哈希，昵称「员工」，角色 `employee`，`flag=0`）。
+- 已部署库执行一次该迁移即可；`sys_user` 无结构变更，仅补充账号和注释。
+
+### 8.3 接口
+
+- 新增 `EmployeeAuthController`（`controller/employee/EmployeeAuthController.java`）：
+  - `POST /emp/auth/login`：`{username, password}`，BCrypt 校验、`flag` 启用校验、角色必须为 `admin` 或 `employee`，成功后 `StpUtil.login(userId)`，返回 `{tokenName, tokenValue, user:{id, username, nickname, role}}`。
+  - `GET /emp/auth/me`：返回当前登录用户；角色不受支持或账号停用时注销并返回 401。
+  - `POST /emp/auth/logout`：注销当前会话。
+- 其余 `/emp/**` 接口地址与业务行为不变，管理员不受影响；员工仅保留查询与认领能力。
+
+### 8.4 前端
+
+- 新增前台登录页 `view/Home/Login.vue`（路由 `/login`）；与后台 `/admin/login` 分别登录，前台页提供管理员登录入口，后台登录页提供返回生产中心入口。
+- 路由守卫：`/`、`/workOrder`、`/samples` 需登录；未登录按区域跳 `/login` 或 `/admin/login` 并带 `redirect`；员工访问 `/admin/**` 返回首页；已登录用户访问对应登录页时回到所属首页。
+- `base/auth.js` 统一提供登录态读写、角色判断与登出；`request.js` 的 401 处理按当前路由区分前后台登录页。`FrontShell.vue` 显示当前账号与角色并提供退出登录。
+- `Home.vue`、`HomeTable.vue`、`JobWorkOrder.vue`、`WorkOrderTable.vue` 增加 `canManage` 暴露，员工在首页/工单页不渲染新增、编辑、删除入口，也不注册管理员快捷键；管理员界面保持原样（增删改 + 认领均可使用）。
+- 前端隐藏入口仅用于界面体验，真正的权限边界在后端 Sa-Token 角色校验。
+
+### 8.5 验证与部署
+
+- 自动化：`mvn -q clean package` 通过，包含 `AuthPolicyTest`、`SysUserStpInterfaceTest`、`GlobalExceptionHandlerTest` 等共 74 项单元测试，0 失败/错误/跳过；前端构建成功并打入应用。
+- 实库接口：验证员工登录/查询/认领、员工编辑/删除/保存/后台接口均 403、管理员全量可用、账号停用/未知角色/未登录/退出后旧 token 行为；临时测试数据已清理。
+- 浏览器（Edge）：验证未登录拦截、员工登录、首页与工单页无编辑删除、认领成功、管理员登录与添加工单、移动端 390px 布局、token 失效自动跳登录页；脚本与控制台错误 0。
+- 镜像：`docker-compose.yml` 更新为 `794862853/lemonledger:2.53`，应用容器已重建并通过健康检查；镜像已推送 Docker Hub。

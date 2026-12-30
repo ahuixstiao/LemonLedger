@@ -1,5 +1,7 @@
 package com.ledger.api.handler;
 
+import cn.dev33.satoken.exception.NotPermissionException;
+import cn.dev33.satoken.exception.NotRoleException;
 import cn.dev33.satoken.exception.NotLoginException;
 import com.ledger.api.idempotent.IdempotencyGuard;
 import com.ledger.common.exception.BizException;
@@ -70,6 +72,16 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(NotLoginException.class)
     public Result<Object> handleNotLogin(NotLoginException exception) {
         return Result.unauthorized("未登录或登录已过期");
+    }
+
+    /**
+     * Sa-Token 角色/权限不足：已登录但当前账号无权访问该接口。
+     */
+    @ExceptionHandler({NotRoleException.class, NotPermissionException.class})
+    public Result<Object> handleForbidden(Exception exception) {
+        releaseIdempotencyKey();
+        log.warn("当前账号无权执行该操作: {}", exception.getMessage());
+        return Result.forbidden("当前账号无权执行该操作");
     }
 
     /**

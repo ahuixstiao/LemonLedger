@@ -2,6 +2,7 @@ package com.ledger.api.controller.admin;
 
 import cn.dev33.satoken.stp.StpUtil;
 import cn.hutool.crypto.digest.BCrypt;
+import com.ledger.api.security.AuthPolicy;
 import com.ledger.common.dto.admin.AdminLoginDTO;
 import com.ledger.common.dto.admin.ChangePasswordDTO;
 import com.ledger.common.result.Result;
@@ -48,6 +49,9 @@ public class AdminAuthController {
         }
         if (user.getFlag() != null && user.getFlag() == 1) {
             return Result.fail("账号已停用，请联系管理员");
+        }
+        if (!AuthPolicy.isAdmin(user.getRole())) {
+            return Result.fail("该账号不是管理员账号，请从首页登录");
         }
 
         StpUtil.login(user.getId());

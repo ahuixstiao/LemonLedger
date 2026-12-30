@@ -21,7 +21,24 @@
         </router-link>
       </nav>
 
-      <span class="front-topbar-meta">{{ today }}</span>
+      <div class="front-topbar-user">
+        <span class="front-topbar-meta">{{ today }}</span>
+        <el-dropdown v-if="userInfo" trigger="click" @command="handleUserCommand">
+          <span class="front-user">
+            <el-icon class="front-user__icon"><UserFilled /></el-icon>
+            <span class="front-user__name">{{ userInfo.nickname || userInfo.username }}</span>
+            <span class="front-user__role">{{ roleLabel }}</span>
+            <el-icon class="front-user__arrow"><ArrowDown /></el-icon>
+          </span>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="logout">
+                <el-icon><SwitchButton /></el-icon>退出登录
+              </el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+      </div>
     </header>
 
     <main class="front-content">
@@ -31,10 +48,16 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ArrowDown, SwitchButton, UserFilled } from '@element-plus/icons-vue'
+import { ElMessageBox } from 'element-plus'
+import { request } from '../../../base/request.js'
+import { clearLoginSession, getCurrentUser } from '../../../base/auth.js'
 
 const route = useRoute()
+const router = useRouter()
+const userInfo = ref(getCurrentUser())
 
 const navItems = [
   { label: '工单总览', path: '/' },
@@ -52,4 +75,28 @@ const today = new Date().toLocaleDateString('zh-CN', {
   day: 'numeric',
   weekday: 'long'
 })
+
+const roleLabel = computed(() => (userInfo.value?.role === 'admin' ? '管理员' : '员工'))
+
+async function handleUserCommand(command) {
+  if (command !== 'logout') {
+    return
+  }
+  try {
+    await ElMessageBox.confirm('确定退出当前账号吗？', '退出登录', {
+      type: 'warning',
+      confirmButtonText: '退出',
+      cancelButtonText: '取消'
+    })
+  } catch {
+    return
+  }
+  try {
+    await request({ url: '/emp/auth/logout', method: 'post' })
+  } catch {
+    // 登录态可能已过期，本地仍然清理并回到登录页
+  }
+  clearLoginSession()
+  router.replace('/login')
+}
 </script>

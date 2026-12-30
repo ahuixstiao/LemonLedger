@@ -5,12 +5,12 @@
         <div>
           <h2 class="admin-page-head__title">认领工单</h2>
           <p class="admin-page-head__desc">
-            按成衣厂、床号、款式和日期筛选待认领工序；认领后可随时回到工单总览里修改。
+            按成衣厂、床号、款式和日期筛选待认领工序；认领后可随时回到工单总览里{{ isAdmin ? '修改' : '查看' }}。
           </p>
         </div>
         <div class="admin-page-head__aside">
           <span class="admin-count-chip"><strong>{{ data.total }}</strong> 条工单</span>
-          <el-button type="primary" title="Alt + A" @click="openCreateWorkOrderDialog">添加工单</el-button>
+          <el-button v-if="isAdmin" type="primary" title="Alt + A" @click="openCreateWorkOrderDialog">添加工单</el-button>
         </div>
       </div>
 
@@ -31,6 +31,7 @@
           :current-page="data.currentPage"
           :page-size="data.pageSize"
           :mobile="data.isNarrow"
+          :can-manage="isAdmin"
           :empty-text="tableEmptyText"
           :summary="data.summary"
           @update:currentPage="val => (data.currentPage = val)"
@@ -44,6 +45,7 @@
       </div>
     <!--  添加/编辑工单弹窗  -->
     <el-dialog
+      v-if="isAdmin"
       v-model="data.editWorkOrderDialogVisible"
       :title="data.workOrderDialogMode === 0 ? '添加工单' : '编辑工单'"
       :width="data.isMobile ? '94%' : '520px'"
@@ -226,6 +228,7 @@
     </el-dialog>
     <!-- 相同工单已有自动账单：让用户明确选择共用还是独立计费 -->
     <el-dialog
+      v-if="isAdmin"
       v-model="data.billingChoiceVisible"
       title="选择账单归属"
       :width="data.isMobile ? '94%' : '600px'"
@@ -381,6 +384,10 @@ import { confirmDelete, formatDate, formatMoney, formatNumber } from '../Admin/a
 import { useDialogShortcuts } from '../../base/dialogShortcuts.js'
 import { newSubmitKey } from '../../base/submitKey.js'
 import { recentDateRange } from '../../base/dateRange.js'
+import { getCurrentRole, isAdminRole } from '../../base/auth.js'
+
+// 员工只能查看工单和认领，新增、编辑、删除都只对管理员开放
+const isAdmin = computed(() => isAdminRole(getCurrentRole()))
 
 // 认领状态筛选：全部 / 未认领（两道都没领）/ 认领中 / 已认满（两道都够数）
 const claimStatusOptions = [
@@ -896,6 +903,7 @@ const checkBillingOptions = async payload => {
  * 新增工单。相同工单已有自动账单时，必须先由用户明确选择共用或独立计费。
  */
 const createWorkOrder = async (billingOptions = {}) => {
+  if (!isAdmin.value) return
   const inputQuantity = Number(workOrderFormModel.quantity)
   const claimMultiplier = doubleQuantity.value ? 2 : 1
   const quantity = inputQuantity * claimMultiplier
@@ -944,6 +952,7 @@ const createWorkOrder = async (billingOptions = {}) => {
  * 更新工单。只有会影响账单归属的编辑才检查已有自动账单；共用账单的关联工单直接沿用主账单。
  */
 const modifyWorkOrder = async (billingOptions = {}) => {
+  if (!isAdmin.value) return
   const baseInputQuantity = Number(workOrderFormModel.quantity)
   const claimMultiplier = doubleQuantity.value ? 2 : 1
   const payload = {
@@ -995,6 +1004,7 @@ const modifyWorkOrder = async (billingOptions = {}) => {
 }
 
 const confirmBillingChoice = async action => {
+  if (!isAdmin.value) return
   if (data.billingSubmitting) return
   if (action === 'SELECT' && !data.selectedBillingChoiceKey) {
     ElMessage.warning('请先选择要沿用的已有账单')
@@ -1025,6 +1035,7 @@ const confirmBillingChoice = async action => {
 }
 
 const removeWorkOrder = async row => {
+  if (!isAdmin.value) return
   let linkedBillTip = ''
   if (row.billingParentId) {
     linkedBillTip = `该工单与主工单 #${row.billingParentId} 共用账单，只记录生产与认领；删除它不会删除或改变主账单。`
@@ -1086,6 +1097,7 @@ const workOrderFormModel = reactive({ ...workOrderFormInit })
  * 打开新增工单弹窗。
  */
 const openCreateWorkOrderDialog = () => {
+  if (!isAdmin.value) return
   doubleQuantity.value = false
   workOrderSubmitKey.value = newSubmitKey()
   data.editingLegacyWorkOrder = false
@@ -1115,6 +1127,7 @@ const openCreateWorkOrderDialog = () => {
  * 打开编辑工单弹窗。
  */
 const openEditWorkOrderDialog = workOrder => {
+  if (!isAdmin.value) return
   clearPieceRateOptions()
   clearBillingChoice()
   const hasPieceRate = workOrder.pieceRateId !== null && workOrder.pieceRateId !== undefined && workOrder.pieceRateId !== ''
@@ -1286,6 +1299,7 @@ const submitClaimWorkOrder = async formEl => {
 }
 
 const validateWorkOrderForm = async formEl => {
+  if (!isAdmin.value) return
   await validateDialogForm(
     formEl,
     data.workOrderDialogMode,
@@ -1355,6 +1369,7 @@ onBeforeRouteLeave(() => {
 // 添加工单 / 认领工单两个弹窗共用：Ctrl+Enter 提交，Esc 关闭
 // 列表页 Alt+A 直接开「添加工单」
 const onWorkOrderListHotkey = event => {
+  if (!isAdmin.value) return
   if (!event.altKey || event.ctrlKey || event.metaKey) return
   const el = event.target
   if (el && el.closest && el.closest('input, textarea, [contenteditable="true"]')) return
@@ -1368,7 +1383,7 @@ onMounted(() => document.addEventListener('keydown', onWorkOrderListHotkey))
 onBeforeUnmount(() => document.removeEventListener('keydown', onWorkOrderListHotkey))
 
 useDialogShortcuts({
-  isOpen: () => data.editWorkOrderDialogVisible,
+  isOpen: () => isAdmin.value && data.editWorkOrderDialogVisible,
   onConfirm: () => validateWorkOrderForm(workOrderFormRef.value),
   onCancel: closeWorkOrderDialog
 })

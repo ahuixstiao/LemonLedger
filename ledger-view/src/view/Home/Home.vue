@@ -5,7 +5,7 @@
         <div>
           <h2 class="admin-page-head__title">工单总览</h2>
           <p class="admin-page-head__desc">
-            查看并维护已认领的工单，按员工、成衣厂、工作类型和日期筛选；这里的数量与工资会计入当天的核算。
+            {{ isAdmin ? '查看并维护已认领的工单' : '查看已认领的工单' }}，按员工、成衣厂、工作类型和日期筛选；这里的数量与工资会计入当天的核算。
           </p>
         </div>
         <div class="admin-page-head__aside">
@@ -33,6 +33,7 @@
           :current-page="data.currentPage"
           :page-size="data.pageSize"
           :mobile="data.isNarrow"
+          :can-manage="isAdmin"
           :empty-text="tableEmptyText"
           @update:currentPage="val => (data.currentPage = val)"
           @update:pageSize="val => (data.pageSize = val)"
@@ -51,6 +52,7 @@
       />
 
       <JobEditDialog
+        v-if="isAdmin"
         :visible="data.editJobDialogVisible"
         :dialog-mode="data.dialogMode"
         :loading="data.isLoading"
@@ -121,6 +123,7 @@ import SalaryDialog from './HomeComponent/SalaryDialog.vue'
 import JobEditDialog from './HomeComponent/JobEditDialog.vue'
 import { confirmDelete } from '../Admin/adminShared.js'
 import { recentDateRange } from '../../base/dateRange.js'
+import { getCurrentRole, isAdminRole } from '../../base/auth.js'
 import {
   queryEmployees,
   updateJobInfo,
@@ -152,6 +155,7 @@ onBeforeUnmount(() => {
 })
 
 const router = useRouter()
+const isAdmin = computed(() => isAdminRole(getCurrentRole()))
 
 // 默认看最近 30 天，而不是只查当天（当天没工单时整页空，会被当成丢数据）
 const defaultDateRange = recentDateRange(30)
@@ -354,6 +358,7 @@ const updateJobInfoHandle = async () => {
 }
 
 const deleteJobInfoByIdHandler = async row => {
+  if (!isAdmin.value) return
   const confirmed = await confirmDelete(`确定删除「${row.name || '该员工'} · ${row.styleNumber || '该款式'}」这条工单吗？`)
   if (!confirmed) return
   const { data: res } = await deleteJobInfoById(row.id)
@@ -451,6 +456,7 @@ const resolveImageUrl = imagePath => {
 }
 
 const showUpdateJobInfoDialog = job => {
+  if (!isAdmin.value) return
   data.dialogMode = 1
   Object.assign(jobInfoRef, job)
   data.editJobDialogVisible = true
@@ -487,6 +493,7 @@ const handleCancelJobDialog = () => {
 }
 
 const submitJobInfo = () => {
+  if (!isAdmin.value) return
   updateJobInfoHandle()
 }
 </script>

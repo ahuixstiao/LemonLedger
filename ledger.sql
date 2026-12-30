@@ -328,7 +328,7 @@ CREATE TABLE IF NOT EXISTS `sys_user` (
   `username` varchar(50) NOT NULL COMMENT '登录账号',
   `password_hash` varchar(100) NOT NULL COMMENT '密码哈希（BCrypt）',
   `nickname` varchar(50) NOT NULL COMMENT '显示名',
-  `role` varchar(20) NOT NULL DEFAULT 'admin' COMMENT '角色（预留，当前单角色不启用校验）',
+  `role` varchar(20) NOT NULL DEFAULT 'admin' COMMENT '角色：admin 管理员 / employee 前台员工',
   `version` int DEFAULT '0' COMMENT '乐观锁版本',
   `created_date` date DEFAULT NULL COMMENT '创建日期',
   `updated_date` date DEFAULT NULL COMMENT '修改日期',
@@ -341,6 +341,11 @@ CREATE TABLE IF NOT EXISTS `sys_user` (
 -- 初始管理员账号：admin / admin123（首次登录后请及时修改）
 INSERT INTO `sys_user` (`username`, `password_hash`, `nickname`, `role`, `version`, `created_date`, `updated_date`, `flag`)
 VALUES ('admin', '$2a$10$B3bKyIXzN.QkV8npw.OAZ.X7ralWXyoxVObJzsUGOB8fMnFYiQ/Aq', '管理员', 'admin', 0, CURDATE(), CURDATE(), 0);
+
+-- 前台员工账号：user / user000（只能查看工单和认领工单）
+INSERT INTO `sys_user` (`username`, `password_hash`, `nickname`, `role`, `version`, `created_date`, `updated_date`, `flag`)
+SELECT 'user', '$2a$10$kOtm5vtnKu2M9o8bltxdk.sxW7Wz4IfAe//yZU37s0l5chxn0hKT.', '员工', 'employee', 0, CURDATE(), CURDATE(), 0
+WHERE NOT EXISTS (SELECT 1 FROM `sys_user` WHERE `username` = 'user');
 
 -- 财务变更与后台登录只追加审计（同步 deploy/migrate-0.0.15-audit-log.sql）
 CREATE TABLE IF NOT EXISTS `sys_audit_log` (

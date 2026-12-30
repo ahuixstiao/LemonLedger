@@ -19,7 +19,7 @@
             <CategoryTag :name="row.category" :id="row.categoryId" />
             <span class="num">{{ formatNumber(row.quantity) }} 件</span>
             <span class="date-cell">{{ formatDate(row.createdDate) }}</span>
-            <span class="m-item__actions">
+            <span v-if="canManage" class="m-item__actions">
               <RecordActions @edit="$emit('edit', row)" @delete="$emit('delete', row)" />
             </span>
           </div>
@@ -80,7 +80,7 @@
           <span class="date-cell">{{ formatDate(scope.row.createdDate) }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="操作" align="center" width="168" fixed="right">
+      <el-table-column v-if="canManage" label="操作" align="center" width="168" fixed="right">
         <template #default="scope">
           <RecordActions @edit="$emit('edit', scope.row)" @delete="$emit('delete', scope.row)" />
         </template>
@@ -124,6 +124,8 @@ const props = defineProps({
   currentPage: { type: Number, default: 1 },
   pageSize: { type: Number, default: 10 },
   mobile: { type: Boolean, default: false },
+  // 只有管理员可以编辑/删除；员工只读
+  canManage: { type: Boolean, default: false },
   emptyText: { type: String, default: "还没有记录" }
 })
 

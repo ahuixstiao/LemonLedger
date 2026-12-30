@@ -447,3 +447,15 @@
 - **列名统一**：成衣厂计件单价列表「样板」改为「样板图片」、「厂名」改为「成衣厂」；成衣厂款式「已配价工种」改为「已配价工作类型」；成衣厂账单「厂名/账单/日期」改为「成衣厂/账单金额/账单日期」；成衣厂档案列表「工厂名称」改为「成衣厂」；模具费「厂名」改为「成衣厂」；货款结算明细「日期/单价」改为「账单日期/计件单价」。其余后台列名已全量核对，语义特定的导出日期、开模日期、付款日期、床的创建日期及费用等保留。
 - **文档**：`docs/UI-PAGE-TEMPLATE.md` 的共用件清单、样板图片说明与全后台列名统一口径已同步。
 - **验证**：`npm run build` 成功，`git diff --check` 通过；本机 8080 静态前端（隔离浏览器 + mock 接口数据）冒烟通过：两个页面的表头、缩略图 40×40 展示、点击全屏预览（Esc 关闭）、横图/竖图列表悬停、计件单价列表与弹窗悬停预览均正常，320×320 预览定位正确、离开即隐藏、控制台/脚本错误 0。纯前端改动，无需重建后端镜像。
+
+## 80. 前台工单登录与员工角色鉴权（2026-12-30）
+
+按需求给前台首页、工单总览、认领工单、压花图片增加账号密码登录，继续使用项目已集成的 Sa-Token，不引入其他鉴权方式。员工账号 `user` / `user000` 登录后只能查看工单和认领工单，不能新增、编辑、删除工单；管理员原有前后台权限保持不变。
+
+- **角色与后端鉴权**：角色继续由 `sys_user.role` 提供，新增 `SysUserStpInterface` 实现 Sa-Token 角色读取，`AuthPolicy` 统一维护权限规则。`/admin/**` 需登录且为 `admin`；`/emp/**` 需登录，除 `GET` 外仅 `POST /emp/job/claim`（认领）和 `POST /emp/auth/logout`（退出）对员工放行，其余新增/编辑/删除和账单等写接口要求管理员。`AdminAuthController.login` 仅允许管理员角色登录；未登录仍返回 401，无角色由 `GlobalExceptionHandler` 返回 403，保留样板/模具 `imageView` 公开图片接口。
+- **员工登录接口**：新增 `EmployeeAuthController` 提供 `POST /emp/auth/login`、`GET /emp/auth/me`、`POST /emp/auth/logout`；校验 BCrypt 密码、账号启用状态与 `admin/employee` 角色，登录会话写入 Redis。`docs/AUTH-PLAN.md` 补充第 8 节记录本次扩展。
+- **账号与迁移**：新增 `deploy/migrate-0.0.21-employee-auth.sql` 并同步 `ledger.sql`，新增种子员工 `user` / `user000`（昵称「员工」，角色 `employee`）；已执行迁移，未改动已有表结构。
+- **前端界面**：新增前台登录页 `/login`，后台 `/admin/login` 增加「返回生产中心」入口；`/`、`/workOrder`、`/samples` 未登录会跳转 `/login` 并携带 `redirect`，员工访问后台被送回首页。`FrontShell` 展示当前账号/角色并支持退出；`Home.vue`、`JobWorkOrder.vue`、`HomeTable.vue`、`WorkOrderTable.vue` 根据角色隐藏员工的添加、编辑、删除入口和快捷键，员工仅保留查询、认领操作。`request.js` 的 401 处理按前后台区域跳转对应登录页。
+- **自动化与真实接口验收**：`mvn -q clean package` 通过，74 项单元测试全部通过，0 失败/错误/跳过；新增 `AuthPolicyTest`、`SysUserStpInterfaceTest` 及 403 异常处理测试。最终镜像上真实接口验证：员工登录、查询、认领成功；员工访问后台接口及新增/编辑/删除接口均被拒绝（业务码 403）；管理员全部可用；员工从后台登录入口登录被拒绝；停用账号、退出后旧 token、未登录和未知角色行为符合预期。
+- **真实 Edge 验收与清理**：桌面 1440×900 验收员工登录、首页/工单页无编辑删除、认领成功、管理员登录与添加工单、员工访问后台被拦截；390×844 验收移动端页面布局及 token 失效后自动跳转登录页；脚本/控制台错误 0。临时测试账号、工单、认领记录、批次、审计记录、浏览器进程与临时脚本均已清理。
+- **发布**：`docker-compose.yml` 更新至 `794862853/lemonledger:2.53`，应用容器已重建并通过 `/api/actuator/health` 健康检查；镜像已推送 Docker Hub，registry digest 与本地镜像、运行容器一致：`sha256:a705c580fa4265c1bfa2c84c5eea6ddd574570cab4ad0e6d3c165ea2cb47f34e`。

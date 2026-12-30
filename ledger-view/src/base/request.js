@@ -1,9 +1,9 @@
 import axios from 'axios'
 import { ElMessage } from 'element-plus'
+import { TOKEN_KEY, clearLoginSession } from './auth.js'
 
 // 登录 token 的 localStorage 键名，与后端 sa-token.token-name 保持一致
-export const TOKEN_KEY = 'lemon-token'
-const USER_KEY = 'lemon-user'
+export { TOKEN_KEY }
 const DEVICE_KEY = 'lemon-device-id'
 
 // 生产终端没有后台登录态；为每个浏览器生成持久的随机终端标识，仅用于审计关联匿名操作。
@@ -71,14 +71,22 @@ http.interceptors.response.use(
   response => {
     const body = response.data
     if (body && body.status === 401) {
-      localStorage.removeItem(TOKEN_KEY)
-      localStorage.removeItem(USER_KEY)
+      clearLoginSession()
       // 已经在登录页就别再跳，避免死循环
-      if (!window.location.pathname.startsWith('/admin/login')) {
+      const path = window.location.pathname
+      if (path !== '/login' && !path.startsWith('/admin/login')) {
+        const loginBase = path.startsWith('/admin') ? '/admin/login' : '/login'
         const redirect = encodeURIComponent(window.location.pathname + window.location.search)
-        window.location.href = `/admin/login?redirect=${redirect}`
+        window.location.href = `${loginBase}?redirect=${redirect}`
       }
       return Promise.reject(new Error(body.message || '未登录或登录已过期'))
+    }
+    if (body && body.status === 403) {
+      const message = body.message || '当前账号无权执行该操作'
+      ElMessage.error(message)
+      const handledError = new Error(message)
+      handledError.__handled = true
+      return Promise.reject(handledError)
     }
     return response
   },

@@ -1,9 +1,35 @@
 import { createWebHistory, createRouter } from 'vue-router'
+import { getCurrentRole, getToken } from '../base/auth.js'
 
 const routes = [
-  { path: '/', component: () => import('../view/Home/Home.vue') },
-  { path: '/workOrder', component: () => import('../view/Home/JobWorkOrder.vue') },
-  { path: '/samples', component: () => import('../view/Home/StyleSamples.vue') },
+  {
+    path: '/login',
+    component: () => import('../view/Home/Login.vue'),
+    meta: {
+      title: '登录'
+    }
+  },
+  {
+    path: '/',
+    component: () => import('../view/Home/Home.vue'),
+    meta: {
+      requiresAuth: true
+    }
+  },
+  {
+    path: '/workOrder',
+    component: () => import('../view/Home/JobWorkOrder.vue'),
+    meta: {
+      requiresAuth: true
+    }
+  },
+  {
+    path: '/samples',
+    component: () => import('../view/Home/StyleSamples.vue'),
+    meta: {
+      requiresAuth: true
+    }
+  },
   {
     path: '/admin/login',
     component: () => import('../view/Admin/Login.vue'),
@@ -165,23 +191,46 @@ const router = createRouter({
 })
 
 /**
- * 登录守卫：后台区没 token 就跳登录页（带上想去的页面，登录后原路返回）；
- * 已登录的人访问登录页就送去看板。
- * token 的存储键与 request.js 的 TOKEN_KEY 一致。
+ * 登录守卫：
+ * - 前台（工单总览 / 认领 / 压花图片）未登录跳 /login，员工和管理员都可进入；
+ * - 后台未登录跳 /admin/login，仅管理员角色可进入；
+ * - 已登录访问登录页时回到对应入口。
  */
 router.beforeEach((to, from, next) => {
-  const token = localStorage.getItem('lemon-token')
-  if (to.matched.some(record => record.meta.requiresAuth)) {
-    if (!token) {
-      next({ path: '/admin/login', query: { redirect: to.fullPath } })
+  const token = getToken()
+  const role = getCurrentRole()
+  const authed = Boolean(token && role)
+  const adminArea = to.path === '/admin' || to.path.startsWith('/admin/')
+
+  if (to.path === '/admin/login') {
+    if (authed && role === 'admin') {
+      next('/admin/dashboard')
     } else {
       next()
     }
-  } else if (to.path === '/admin/login' && token) {
-    next('/admin/dashboard')
-  } else {
-    next()
+    return
   }
+
+  if (to.path === '/login') {
+    if (authed) {
+      next('/')
+    } else {
+      next()
+    }
+    return
+  }
+
+  if (to.matched.some(record => record.meta.requiresAuth)) {
+    if (!authed) {
+      next({ path: adminArea ? '/admin/login' : '/login', query: { redirect: to.fullPath } })
+      return
+    }
+    if (adminArea && role !== 'admin') {
+      next('/')
+      return
+    }
+  }
+  next()
 })
 
 export default router

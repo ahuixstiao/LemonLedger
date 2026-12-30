@@ -1,5 +1,6 @@
 package com.ledger.api.handler;
 
+import cn.dev33.satoken.exception.NotRoleException;
 import com.ledger.api.idempotent.IdempotencyGuard;
 import com.ledger.common.exception.BizException;
 import com.ledger.common.result.Result;
@@ -62,5 +63,14 @@ class GlobalExceptionHandlerTest {
 
         assertEquals(500, result.getStatus());
         assertEquals("图片大小不能超过 50MB", result.getMessage());
+    }
+
+    @Test
+    @DisplayName("角色不足：返回 403 业务码，前端可据此提示无权操作")
+    void notRole_returnsForbidden() {
+        Result<Object> result = handler.handleForbidden(new NotRoleException("admin"));
+
+        assertEquals(403, result.getStatus());
+        assertEquals("当前账号无权执行该操作", result.getMessage());
     }
 }
