@@ -25,7 +25,7 @@
         <span class="front-topbar-meta">{{ today }}</span>
         <RouterLink v-if="isAdmin" to="/admin/dashboard" class="front-back-admin">
           <el-icon><Back /></el-icon>
-          <span>返回后台</span>
+          <span>进入后台</span>
         </RouterLink>
         <el-dropdown v-if="userInfo" trigger="click" @command="handleUserCommand">
           <span class="front-user">
