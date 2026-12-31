@@ -23,6 +23,10 @@
 
       <div class="front-topbar-user">
         <span class="front-topbar-meta">{{ today }}</span>
+        <RouterLink v-if="isAdmin" to="/admin/dashboard" class="front-back-admin">
+          <el-icon><Back /></el-icon>
+          <span>返回后台</span>
+        </RouterLink>
         <el-dropdown v-if="userInfo" trigger="click" @command="handleUserCommand">
           <span class="front-user">
             <el-icon class="front-user__icon"><UserFilled /></el-icon>
@@ -50,14 +54,15 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowDown, SwitchButton, UserFilled } from '@element-plus/icons-vue'
+import { ArrowDown, Back, SwitchButton, UserFilled } from '@element-plus/icons-vue'
 import { ElMessageBox } from 'element-plus'
 import { request } from '../../../base/request.js'
-import { clearLoginSession, getCurrentUser } from '../../../base/auth.js'
+import { clearLoginSession, getCurrentUser, isAdminRole } from '../../../base/auth.js'
 
 const route = useRoute()
 const router = useRouter()
 const userInfo = ref(getCurrentUser())
+const isAdmin = computed(() => isAdminRole(userInfo.value?.role))
 
 const navItems = [
   { label: '工单总览', path: '/' },

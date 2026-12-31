@@ -224,7 +224,7 @@ public Result<Object> handleNotLogin(NotLoginException e) {
 
 - 新增前台登录页 `view/Home/Login.vue`（路由 `/login`）；与后台 `/admin/login` 分别登录，前台页提供管理员登录入口，后台登录页提供返回生产中心入口。
 - 路由守卫：`/`、`/workOrder`、`/samples` 需登录；未登录按区域跳 `/login` 或 `/admin/login` 并带 `redirect`；员工访问 `/admin/**` 返回首页；已登录用户访问对应登录页时回到所属首页。
-- `base/auth.js` 统一提供登录态读写、角色判断与登出；`request.js` 的 401 处理按当前路由区分前后台登录页。`FrontShell.vue` 显示当前账号与角色并提供退出登录。
+- `base/auth.js` 统一提供登录态读写、角色判断与登出；`request.js` 的 401 处理按当前路由区分前后台登录页。`FrontShell.vue` 显示当前账号与角色并提供退出登录；管理员在前台顶栏还会看到与后台「返回生产中心」对应的「返回后台」入口，点击进入 `/admin/dashboard`，员工不显示该入口。
 - `Home.vue`、`HomeTable.vue`、`JobWorkOrder.vue`、`WorkOrderTable.vue` 增加 `canManage` 暴露，员工在首页/工单页不渲染新增、编辑、删除入口，也不注册管理员快捷键；管理员界面保持原样（增删改 + 认领均可使用）。
 - 前端隐藏入口仅用于界面体验，真正的权限边界在后端 Sa-Token 角色校验。
 

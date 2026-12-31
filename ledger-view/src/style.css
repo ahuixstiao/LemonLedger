@@ -713,6 +713,32 @@ ul {
   color: #8a97ad;
 }
 
+.front-back-admin {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border: 1px solid var(--admin-card-border);
+  border-radius: 8px;
+  background: #ffffff;
+  color: var(--text-regular);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.front-back-admin:hover {
+  background: #f2f6ff;
+  border-color: #c5d6ff;
+  color: var(--brand-2);
+}
+
+.front-back-admin .el-icon {
+  font-size: 14px;
+}
+
 .front-content {
   flex: 1;
   min-height: 0;
@@ -850,6 +876,15 @@ ul {
     display: none;
   }
 
+  .front-topbar-user {
+    gap: 8px;
+  }
+
+  .front-back-admin {
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+
   /* 手机/平板：卡片列表按内容撑开，整页滚动 */
   .front-content {
     padding: 12px;
@@ -863,6 +898,15 @@ ul {
 
   .front-content .table-card {
     flex: 0 0 auto;
+  }
+}
+
+@media (max-width: 480px) {
+  .front-user__name {
+    max-width: 56px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 }
 
