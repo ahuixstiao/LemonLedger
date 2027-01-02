@@ -466,3 +466,11 @@
 - **样式**：补充桌面与窄屏样式，390px 移动端顶栏自动换行且不溢出、不遮挡用户信息。
 - **文档**：`docs/AUTH-PLAN.md` 第 8.4 节同步记录该入口。
 - **验证**：`npm run build` 成功，`git diff --check` 通过。本机 8080 静态前端 + 无头 Edge 验收：管理员登录后工单总览、认领工单、压花图片三个前台页均显示入口并可跳转后台数据看板，后台「返回生产中心」可正常返回；员工登录后不显示入口且访问后台被送回首页；1440×900 与 390×844 布局正常，控制台/网络/脚本错误 0。临时测试管理员、会话、审计记录、浏览器进程与脚本均已清理。纯前端改动，无需重建后端镜像。
+
+## 82. 修复货款结算 Excel 导出日期取成导出当天的问题（2027-01-02）
+
+- **问题与根因**：货款结算 Excel 快照中计件账单行的「日期」误用了明细行创建日期（`createdDate`，即导出当天），而不是快照里的费用日期（`itemDate`，即账单实际日期）。
+- **修复**：`AdminSettlementController.exportSnapshot` 的计件账单行改为 `row.setCreatedDate(item.getItemDate())`；模具费行继续使用开模日期 `moldDate`。列表展示与排序原本就使用 `itemDate`，不受影响。
+- **回归测试**：新增 `AdminSettlementControllerTest`，构造账单实际日期与导出日期不同的明细并解析导出文件，断言账单行日期取 `itemDate`、模具费行取 `moldDate`。`mvn -o clean package` 全量通过（75 项测试，0 失败/错误/跳过）。
+- **真实环境验收**：升级并重建 `lemonledger_container` 至 `794862853/lemonledger:2.54`，`/api/actuator/health` 返回 UP；通过 8080 下载结算单 #141 的真实导出文件，15 条计件明细日期均为 2026-09-24 至 2026-10-12 的 `item_date`（不再全部为导出日 2026-12-28），账单合计 1705.92 不变。临时测试管理员、会话、审计记录与脚本均已清理。
+- **发布**：`docker-compose.yml` 更新至 `794862853/lemonledger:2.54`；镜像已推送 Docker Hub，registry digest 与本地镜像、运行容器一致：`sha256:09ba23e0c45f105353d94a6c46494481f524483e788ca9e526f7c4cf7847a8e7`。

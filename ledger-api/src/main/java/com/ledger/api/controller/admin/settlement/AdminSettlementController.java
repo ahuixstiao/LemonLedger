@@ -166,7 +166,8 @@ public class AdminSettlementController {
             } else {
                 row.setQuantity(item.getQuantity());
                 row.setPrice(item.getPrice());
-                row.setCreatedDate(item.getCreatedDate());
+                // 日期列取快照里的费用日期（账单实际日期），不能用明细行创建日期（导出当天）
+                row.setCreatedDate(item.getItemDate());
                 billRows.add(row);
             }
         }
